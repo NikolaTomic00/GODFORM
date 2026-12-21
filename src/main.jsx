@@ -367,16 +367,12 @@ function RestDock({ rest, setRest }) {
 }
 
 function PRCelebration({ achievement, onClose }) {
-  useEffect(() => {
-    const timeout = window.setTimeout(onClose, 5200);
-    return () => window.clearTimeout(timeout);
-  }, [achievement]);
   return <div className="pr-celebration" role="dialog" aria-label={achievement.isPR ? 'Personal record achieved' : 'Set conquered'} onClick={onClose}>
     <div className="pr-lightning pr-lightning-one" /><div className="pr-lightning pr-lightning-two" />
     <div className="pr-rings"><i /><i /><i /></div>
     <div className="pr-sparks">{Array.from({ length: 16 }, (_, index) => <i key={index} style={{ '--spark': index }} />)}</div>
     <button className="pr-close" onClick={onClose} aria-label="Close personal record celebration"><X size={18} /></button>
-    <div className="pr-stage" onClick={(event) => event.stopPropagation()}>
+    <div className="pr-stage">
       <div className={`pr-crown ${achievement.isPR ? 'is-pr' : ''}`}><Trophy size={15} />{achievement.isPR ? 'PERSONAL RECORD' : 'SET CONQUERED'}</div>
       <img src="/zeus-pr-mascot.png" alt="Zeus celebrating your personal record" />
       <div className="pr-copy">
