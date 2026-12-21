@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, Dumbbell,
   History, Link2, MoreHorizontal, Plus, RotateCcw, Search,
-  ShieldCheck, Sparkles, Target, TimerReset, Trash2, TrendingUp, Trophy, Volume2, VolumeX, X,
+  ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { seedHistory, templates } from './data';
 import { olympusAudio } from './audio';
@@ -295,7 +295,7 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
           </div>
           {(exercise.note || expandedNote === exercise.id) && <div className="exercise-note"><Sparkles size={14} /><input value={exercise.note} placeholder="Add a sacred note…" onChange={(e) => setActive((w) => ({ ...w, exercises: w.exercises.map((x) => x.id === exercise.id ? { ...x, note: e.target.value } : x) }))} /></div>}
           <div className="set-table">
-            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span></div>
+            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span aria-hidden="true" /></div>
             {exercise.sets.map((set, setIndex) => <SetRow key={set.id} set={set} setIndex={setIndex} exercise={exercise} updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
           </div>
           <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET <span>({formatTimer(exercise.rest)})</span></button><button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button></div>
@@ -310,41 +310,18 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
 
 function SetRow({ set, setIndex, exercise, updateSet, completeSet, removeSet }) {
   const [menu, setMenu] = useState(false);
-  const [dragX, setDragX] = useState(0);
-  const swipeStart = React.useRef(null);
-  const swipeDistance = React.useRef(0);
   const rir = Number(set.rir) || 0;
   const weight = Number(set.kg) || 0;
   const reps = Number(set.reps) || 0;
-  const beginSwipe = (event) => {
-    if (event.target.closest('button, input')) return;
-    swipeStart.current = event.clientX;
-    swipeDistance.current = 0;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  };
-  const moveSwipe = (event) => {
-    if (swipeStart.current === null) return;
-    const distance = Math.max(0, Math.min(125, event.clientX - swipeStart.current));
-    swipeDistance.current = distance;
-    setDragX(distance);
-  };
-  const endSwipe = () => {
-    if (swipeStart.current === null) return;
-    const shouldDelete = swipeDistance.current > 88;
-    swipeStart.current = null;
-    swipeDistance.current = 0;
-    setDragX(0);
-    if (shouldDelete) removeSet(exercise.id, set.id);
-  };
-  return <div className={`set-entry ${set.done ? 'completed' : ''}`} onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={endSwipe}>
-    <div className={`swipe-delete-hint ${dragX > 88 ? 'armed' : ''}`} />
-    <div className="set-entry-content" style={{ transform: `translateX(${dragX}px)`, transition: dragX > 0 ? 'none' : 'transform .18s ease, background .22s, box-shadow .22s' }}>
+  return <div className={`set-entry ${set.done ? 'completed' : ''}`}>
+    <div className="set-entry-content">
       <div className="set-row">
         <button className="set-number" onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
         <span className="previous">{set.previous}</span>
         <div className="stepper-control kg-stepper"><button aria-label="Decrease weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(Math.max(0, roundLoad(weight - 2.5))))}>−</button><input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} /><button aria-label="Increase weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(roundLoad(weight + 2.5)))}>+</button></div>
         <div className="stepper-control"><button aria-label="Decrease repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(Math.max(0, reps - 1)))}>−</button><input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} /><button aria-label="Increase repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(reps + 1))}>+</button></div>
-        {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button><button className="danger" onClick={() => removeSet(exercise.id, set.id)}><Trash2 size={13} /> Delete</button></div>}
+        <button className="set-delete" aria-label={`Delete set ${setIndex + 1}`} title="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={12} /></button>
+        {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button></div>}
       </div>
       <div className="set-actions-row">
         <div className="rir-inline"><span>RIR</span><div className="stepper-control"><button aria-label="Decrease reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.max(0, rir - 1))}>−</button><strong>{rir}</strong><button aria-label="Increase reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.min(10, rir + 1))}>+</button></div></div>
