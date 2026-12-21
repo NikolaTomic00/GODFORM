@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Activity, ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, Dumbbell,
-  Flame, History, Link2, MoreHorizontal, Plus, RotateCcw, Search, Settings2,
+  ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, Dumbbell,
+  History, Link2, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, TimerReset, Trash2, Trophy, X,
 } from 'lucide-react';
 import { seedHistory, templates } from './data';
@@ -121,7 +121,7 @@ function App() {
 
       <section className="phone-frame">
         <div className="phone-speaker" />
-        <div className="app-screen">
+        <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
               workout={active} elapsed={elapsed} rest={rest} setRest={setRest}
@@ -149,12 +149,9 @@ function App() {
 function StartScreen({ startWorkout, flash }) {
   return <div className="screen start-screen">
     <header className="topbar"><BrandMark compact /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></header>
-    <section className="hero-panel">
-      <div className="hero-content"><span className="eyebrow">Olympus awaits</span><h2>START<br />WORKOUT</h2><p>Choose your trial. Ascend stronger.</p></div>
-      <div className="hero-glyph">Ω</div>
-    </section>
+    <section className="hero-panel" aria-label="Gods of Olympus" />
     <section className="content-section quick-section">
-      <div className="section-heading"><div><span className="kicker">Quick start</span><h3>Begin the ritual</h3></div><Flame className="gold-icon" size={22} /></div>
+      <div className="section-heading"><div><span className="kicker">Quick start</span><h3>Begin the ritual</h3></div></div>
       <button className="primary-button" onClick={() => startWorkout(null)}><Plus size={20} /><span>EMPTY WORKOUT</span><small>Forge your own path</small></button>
     </section>
     <section className="content-section template-section">
@@ -207,7 +204,7 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
           </div>
           {(exercise.note || expandedNote === exercise.id) && <div className="exercise-note"><Sparkles size={14} /><input value={exercise.note} placeholder="Add a sacred note…" onChange={(e) => setActive((w) => ({ ...w, exercises: w.exercises.map((x) => x.id === exercise.id ? { ...x, note: e.target.value } : x) }))} /></div>}
           <div className="set-table">
-            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span><Check size={15} /></span></div>
+            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span><Check size={15} /></span><span /></div>
             {exercise.sets.map((set, setIndex) => <SetRow key={set.id} set={set} setIndex={setIndex} exercise={exercise} updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
           </div>
           <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET <span>({formatTimer(exercise.rest)})</span></button><button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button></div>
@@ -228,6 +225,7 @@ function SetRow({ set, setIndex, exercise, updateSet, completeSet, removeSet }) 
     <input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} />
     <input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} />
     <button className="check-set" onClick={() => completeSet(exercise, set)}><Check size={18} /></button>
+    <button className="remove-set" title="Delete set" aria-label="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={13} /></button>
     {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button><button className="danger" onClick={() => removeSet(exercise.id, set.id)}><Trash2 size={13} /> Delete</button></div>}
   </div>;
 }
