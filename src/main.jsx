@@ -150,15 +150,15 @@ function StartScreen({ startWorkout, flash }) {
   return <div className="screen start-screen">
     <header className="topbar"><BrandMark compact /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></header>
     <section className="hero-panel" aria-label="Gods of Olympus" />
-    <section className="content-section quick-section">
-      <div className="section-heading"><div><span className="kicker">Quick start</span><h3>Begin the ritual</h3></div></div>
-      <button className="primary-button" onClick={() => startWorkout(null)}><Plus size={20} /><span>EMPTY WORKOUT</span><small>Forge your own path</small></button>
-    </section>
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => flash('Template editor arrives in the next phase')}><Plus size={15} /> New</button></div>
       <div className="template-stack">
         {templates.map((template, index) => <TemplateCard key={template.id} template={template} index={index} onStart={() => startWorkout(template)} />)}
       </div>
+    </section>
+    <section className="content-section quick-section">
+      <div className="section-heading"><div><span className="kicker">Quick start</span><h3>Begin the ritual</h3></div></div>
+      <button className="primary-button" onClick={() => startWorkout(null)}><Plus size={20} /><span>EMPTY WORKOUT</span><small>Forge your own path</small></button>
     </section>
     <div className="bottom-space" />
   </div>;
