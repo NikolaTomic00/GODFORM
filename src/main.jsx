@@ -22,8 +22,8 @@ function createSetAchievement(set, exerciseName) {
   const reps = parseMetric(set.reps);
   if (![weight, reps].every(Number.isFinite)) return null;
   if (!match) return {
-    isPR: false, exerciseName, gain: `${weight} KG × ${reps}`, detail: 'FIRST MARK RECORDED',
-    message: 'ONE STEP CLOSER TO ASCENSION.',
+    isPR: false, kind: 'first', exerciseName, gain: `${weight} KG × ${reps}`, detail: 'FIRST MARK RECORDED',
+    headline: 'THE FIRST MARK\nIS CARVED.', message: 'EVERY LEGEND BEGINS WITH A SINGLE RITUAL.',
   };
   const previousWeight = Number(match[1].replace(',', '.'));
   const previousReps = Number(match[2]);
@@ -31,19 +31,56 @@ function createSetAchievement(set, exerciseName) {
   const weightGain = roundLoad(weight - previousWeight);
   const repGain = reps - previousReps;
   if (weightGain > 0) return {
-    isPR: true, exerciseName, gain: `+${weightGain} KG${repGain > 0 ? ` · +${repGain} REP${repGain === 1 ? '' : 'S'}` : ''}`,
+    isPR: true, kind: 'weight', exerciseName, gain: `+${weightGain} KG${repGain > 0 ? ` · +${repGain} REP${repGain === 1 ? '' : 'S'}` : ''}`,
     detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
-    message: 'ONE STEP CLOSER TO ASCENSION.',
+    headline: 'THE WEIGHT\nBOWS TO YOU.', message: 'ONE STEP CLOSER TO ASCENSION.',
   };
   if (weight === previousWeight && repGain > 0) return {
-    isPR: true, exerciseName, gain: `+${repGain} REP${repGain === 1 ? '' : 'S'}`,
+    isPR: true, kind: 'reps', exerciseName, gain: `+${repGain} REP${repGain === 1 ? '' : 'S'}`,
     detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
-    message: 'ONE STEP CLOSER TO ASCENSION.',
+    headline: 'OLYMPUS\nHAS WITNESSED YOU.', message: 'ONE STEP CLOSER TO ASCENSION.',
   };
   return {
-    isPR: false, exerciseName, gain: `${weight} KG × ${reps}`, detail: `PREVIOUS ${previousWeight}×${previousReps}`,
-    message: 'ONE STEP CLOSER TO ASCENSION.',
+    isPR: false, kind: 'steady', exerciseName, gain: `${weight} KG × ${reps}`, detail: `PREVIOUS ${previousWeight}×${previousReps}`,
+    headline: 'THE FORGE\nHONORS PATIENCE.', message: 'LEGENDS ARE BUILT ONE RITUAL AT A TIME. HOLD THE LINE.',
   };
+}
+
+const templateSnapshot = (template) => ({
+  id: template.id,
+  name: template.name,
+  exercises: template.exercises.map((exercise) => ({ id: exercise.id, name: exercise.name, setCount: exercise.sets.length })),
+});
+
+function prepareWorkout(template) {
+  const workout = deepClone(template);
+  workout._templateSnapshot = template.id === 'empty' ? null : templateSnapshot(template);
+  workout._sourceTemplateId = template.sourceTemplateId || template.id;
+  workout.exercises = workout.exercises.map((exercise) => ({
+    ...exercise,
+    sets: exercise.sets.map((set) => ({ ...set, done: false })),
+  }));
+  return workout;
+}
+
+function getTemplateChanges(workout) {
+  const original = workout?._templateSnapshot;
+  if (!original) return [];
+  const currentById = new Map(workout.exercises.map((exercise) => [exercise.id, exercise]));
+  const originalById = new Map(original.exercises.map((exercise) => [exercise.id, exercise]));
+  const changes = [];
+  workout.exercises.forEach((exercise) => {
+    const before = originalById.get(exercise.id);
+    if (!before) changes.push({ type: 'added', title: 'EXERCISE ADDED', detail: exercise.name });
+    else if (exercise.sets.length !== before.setCount) {
+      const difference = exercise.sets.length - before.setCount;
+      changes.push({ type: difference > 0 ? 'added' : 'removed', title: `${difference > 0 ? '+' : '−'}${Math.abs(difference)} SET${Math.abs(difference) === 1 ? '' : 'S'}`, detail: exercise.name });
+    }
+  });
+  original.exercises.forEach((exercise) => {
+    if (!currentById.has(exercise.id)) changes.push({ type: 'removed', title: 'EXERCISE REMOVED', detail: exercise.name });
+  });
+  return changes;
 }
 
 function calculateRepPath(goal) {
@@ -85,6 +122,10 @@ function App() {
   const [toast, setToast] = useState('');
   const [prCelebration, setPrCelebration] = useState(null);
   const [soundMuted, setSoundMuted] = useState(() => olympusAudio.isMuted());
+  const [customTemplates, setCustomTemplates] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('godform-custom-templates')) || []; }
+    catch { return []; }
+  });
   const [strengthGoals, setStrengthGoals] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('godform-strength-goals')) || [{
@@ -118,6 +159,12 @@ function App() {
     localStorage.setItem('godform-strength-goals', JSON.stringify(strengthGoals));
   }, [strengthGoals]);
 
+  useEffect(() => {
+    localStorage.setItem('godform-custom-templates', JSON.stringify(customTemplates));
+  }, [customTemplates]);
+
+  const availableTemplates = [...templates, ...customTemplates];
+
   const flash = (text) => {
     setToast(text);
     window.setTimeout(() => setToast(''), 2200);
@@ -126,7 +173,7 @@ function App() {
   const startWorkout = (template) => {
     const source = template || { id: 'empty', name: 'UNTITLED ODYSSEY', god: 'FREESTYLE', quote: 'Begin. The path will appear.', exercises: [] };
     olympusAudio.playStart();
-    setActive(deepClone(source)); setElapsed(0); setRest(null); setSheet(null);
+    setActive(prepareWorkout(source)); setElapsed(0); setRest(null); setSheet(null);
   };
 
   const toggleSound = () => setSoundMuted((current) => {
@@ -193,6 +240,26 @@ function App() {
     setActive(null); setRest(null); setTab('history'); setSheet(null); flash('Workout entered the chronicles');
   };
 
+  const requestFinish = () => {
+    setRest(null);
+    setSheet(getTemplateChanges(active).length ? 'template-changes' : 'finish');
+  };
+
+  const saveWorkoutAsTemplate = (name) => {
+    const id = `custom-${Date.now()}`;
+    const exercises = active.exercises.map((exercise, exerciseIndex) => ({
+      ...deepClone(exercise),
+      id: `${id}-exercise-${exerciseIndex}`,
+      sets: exercise.sets.map((set, setIndex) => ({ ...set, id: `${id}-exercise-${exerciseIndex}-set-${setIndex}`, done: false })),
+    }));
+    const setCount = exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+    setCustomTemplates((items) => [...items, {
+      id, sourceTemplateId: active._sourceTemplateId, name: name.trim() || `${active.name} · ASCENDED`,
+      subtitle: `Custom ritual · ${setCount} sets`, god: 'FORGED RITUAL', quote: 'Shaped by battle. Ready for the next ascent.', exercises,
+    }]);
+    finishWorkout();
+  };
+
   return (
     <main className="site-shell">
       <div className="ambient ambient-one" /><div className="ambient ambient-two" />
@@ -213,16 +280,16 @@ function App() {
           {active ? (
             <WorkoutScreen
               workout={active} elapsed={elapsed} rest={rest} setRest={setRest}
-              onBack={() => setSheet('discard')} onFinish={() => setSheet('finish')}
+              onBack={() => setSheet('discard')} onFinish={requestFinish}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet}
               setActive={setActive} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound}
             />
           ) : tab === 'workout' ? (
-            <StartScreen startWorkout={startWorkout} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <StartScreen templates={availableTemplates} startWorkout={startWorkout} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
           ) : tab === 'history' ? (
-            <HistoryScreen items={history} startWorkout={startWorkout} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <HistoryScreen items={history} templates={availableTemplates} startWorkout={startWorkout} soundMuted={soundMuted} onToggleSound={toggleSound} />
           ) : (
-            <StrengthScreen goals={strengthGoals} setGoals={setStrengthGoals} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <StrengthScreen templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
           )}
           {!active && <BottomNav tab={tab} setTab={setTab} />}
           {rest && active && <RestDock rest={rest} setRest={setRest} />}
@@ -232,19 +299,21 @@ function App() {
       </section>
 
       {sheet === 'finish' && <ConfirmSheet title="Complete the ritual?" body="Your completed sets, volume and victories will be saved to History." primary="Save workout" onPrimary={finishWorkout} onClose={() => setSheet(null)} />}
+      {sheet === 'template-changes' && <TemplateChangesSheet changes={getTemplateChanges(active)} defaultName={`${active.name} · ASCENDED`} onSave={saveWorkoutAsTemplate} onFinish={finishWorkout} onClose={() => setSheet(null)} />}
       {sheet === 'discard' && <ConfirmSheet danger title="Leave this workout?" body="The current workout will be discarded. Your legend deserves a finished chapter." primary="Discard workout" onPrimary={() => { setActive(null); setRest(null); setSheet(null); }} onClose={() => setSheet(null)} />}
     </main>
   );
 }
 
-function StartScreen({ startWorkout, flash, soundMuted, onToggleSound }) {
+function StartScreen({ templates, startWorkout, flash, soundMuted, onToggleSound }) {
+  const [expanded, setExpanded] = useState(null);
   return <div className="screen start-screen">
     <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></div></header>
     <section className="hero-panel" aria-label="Gods of Olympus" />
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => flash('Template editor arrives in the next phase')}><Plus size={15} /> New</button></div>
       <div className="template-stack">
-        {templates.map((template, index) => <TemplateCard key={template.id} template={template} index={index} onStart={() => startWorkout(template)} />)}
+        {templates.map((template, index) => <TemplateCard key={template.id} template={template} index={index} expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)} onStart={() => startWorkout(template)} />)}
       </div>
     </section>
     <section className="content-section quick-section">
@@ -255,14 +324,17 @@ function StartScreen({ startWorkout, flash, soundMuted, onToggleSound }) {
   </div>;
 }
 
-function TemplateCard({ template, index, onStart }) {
+function TemplateCard({ template, index, expanded, onToggle, onStart }) {
   const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
-  return <article className={`template-card template-${index}`} onClick={onStart}>
+  const artIndex = template.sourceTemplateId === 'lower' || template.id === 'lower' ? 1 : 0;
+  return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" onClick={(e) => e.stopPropagation()}><MoreHorizontal size={17} /></button></div>
     <div className="template-main"><div className="laurel">❯</div><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>
-    <div className="exercise-preview">{template.exercises.slice(0, 3).map((ex) => ex.name).join('  ·  ')} <span>+{template.exercises.length - 3}</span></div>
-    <div className="template-meta"><span><Dumbbell size={14} />{setCount} sets</span><span><Clock3 size={14} />~55 min</span><button>BEGIN <span>→</span></button></div>
+    {!expanded && <div className="exercise-preview">{template.exercises.slice(0, 3).map((ex) => ex.name).join('  ·  ')} {template.exercises.length > 3 && <span>+{template.exercises.length - 3}</span>}</div>}
+    {expanded && <div className="template-exercise-list" onClick={(event) => event.stopPropagation()}>{template.exercises.map((exercise, exerciseIndex) => <div key={exercise.id}><b>{String(exerciseIndex + 1).padStart(2, '0')}</b><span>{exercise.name}</span><small>{exercise.sets.length}×</small></div>)}</div>}
+    <div className="template-meta"><span><Dumbbell size={14} />{setCount} sets</span><span><Clock3 size={14} />~55 min</span><button onClick={(event) => { event.stopPropagation(); onStart(); }}>BEGIN <span>→</span></button></div>
+    {expanded && <button className="template-start-expanded" onClick={(event) => { event.stopPropagation(); onStart(); }}><Dumbbell size={16} /><span>ENTER THE ARENA</span><small>Start this workout</small></button>}
   </article>;
 }
 
@@ -275,6 +347,12 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
     const id = `custom-${Date.now()}`;
     setActive((w) => ({ ...w, exercises: [...w.exercises, { id, name: 'New Exercise', note: '', rest: 180, sets: [{ id: `${id}-1`, type: 'W', previous: '—', kg: '', reps: '', rir: 0, done: false }] }] }));
     flash('Exercise added');
+  };
+
+  const removeExercise = (exerciseId) => {
+    setActive((workout) => ({ ...workout, exercises: workout.exercises.filter((exercise) => exercise.id !== exerciseId) }));
+    setExpandedNote(null);
+    flash('Exercise removed from this ritual');
   };
 
   return <div className="screen workout-screen">
@@ -293,7 +371,7 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
             <div><span>EXERCISE</span><h3>{exercise.name}</h3></div>
             <div className="exercise-actions"><button title="Superset"><Link2 size={17} /></button><button onClick={() => setExpandedNote(expandedNote === exercise.id ? null : exercise.id)}><MoreHorizontal size={18} /></button></div>
           </div>
-          {(exercise.note || expandedNote === exercise.id) && <div className="exercise-note"><Sparkles size={14} /><input value={exercise.note} placeholder="Add a sacred note…" onChange={(e) => setActive((w) => ({ ...w, exercises: w.exercises.map((x) => x.id === exercise.id ? { ...x, note: e.target.value } : x) }))} /></div>}
+          {(exercise.note || expandedNote === exercise.id) && <div className="exercise-note"><Sparkles size={14} /><input value={exercise.note} placeholder="Add a sacred note…" onChange={(e) => setActive((w) => ({ ...w, exercises: w.exercises.map((x) => x.id === exercise.id ? { ...x, note: e.target.value } : x) }))} />{expandedNote === exercise.id && <button className="remove-exercise" onClick={() => removeExercise(exercise.id)}><X size={13} /> REMOVE</button>}</div>}
           <div className="set-table">
             <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span aria-hidden="true" /></div>
             {exercise.sets.map((set, setIndex) => <SetRow key={set.id} set={set} setIndex={setIndex} exercise={exercise} updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
@@ -344,26 +422,33 @@ function RestDock({ rest, setRest }) {
 }
 
 function PRCelebration({ achievement, onClose }) {
-  return <div className="pr-celebration" role="dialog" aria-label={achievement.isPR ? 'Personal record achieved' : 'Set conquered'} onClick={onClose}>
+  const visuals = {
+    reps: { image: '/zeus-pr-mascot.png', alt: 'Zeus celebrating your new repetition record' },
+    weight: { image: '/ares-weight-pr.png', alt: 'Ares raising a monumental weight' },
+    steady: { image: '/stoic-warrior-steady.png', alt: 'A stoic Greek warrior honoring patient progress' },
+    first: { image: '/stoic-warrior-steady.png', alt: 'A Greek warrior witnessing the beginning of your ascent' },
+  };
+  const visual = visuals[achievement.kind] || visuals.reps;
+  return <div className={`pr-celebration pr-${achievement.kind || 'reps'}`} role="dialog" aria-label={achievement.isPR ? 'Personal record achieved' : 'Set conquered'} onClick={onClose}>
     <div className="pr-lightning pr-lightning-one" /><div className="pr-lightning pr-lightning-two" />
     <div className="pr-rings"><i /><i /><i /></div>
     <div className="pr-sparks">{Array.from({ length: 16 }, (_, index) => <i key={index} style={{ '--spark': index }} />)}</div>
     <button className="pr-close" onClick={onClose} aria-label="Close personal record celebration"><X size={18} /></button>
     <div className="pr-stage">
       <div className={`pr-crown ${achievement.isPR ? 'is-pr' : ''}`}><Trophy size={15} />{achievement.isPR ? 'PERSONAL RECORD' : 'SET CONQUERED'}</div>
-      <img src="/zeus-pr-mascot.png" alt="Zeus celebrating your personal record" />
+      <img src={visual.image} alt={visual.alt} />
       <div className="pr-copy">
         <span>{achievement.exerciseName}</span>
         <strong>{achievement.gain}</strong>
         <small>{achievement.detail}</small>
-        <h2>OLYMPUS<br />HAS WITNESSED YOU.</h2>
+        <h2>{achievement.headline || 'OLYMPUS\nHAS WITNESSED YOU.'}</h2>
         <p>{achievement.message}</p>
       </div>
     </div>
   </div>;
 }
 
-function HistoryScreen({ items, startWorkout, soundMuted, onToggleSound }) {
+function HistoryScreen({ items, templates, startWorkout, soundMuted, onToggleSound }) {
   const [open, setOpen] = useState(null);
   return <div className="screen history-screen">
     <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button"><CalendarDays size={20} /></button></div></header>
@@ -390,7 +475,7 @@ function HistoryCard({ item, index, open, onToggle, onRepeat }) {
   </article>;
 }
 
-function StrengthScreen({ goals, setGoals, flash, soundMuted, onToggleSound }) {
+function StrengthScreen({ templates, goals, setGoals, flash, soundMuted, onToggleSound }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('upper');
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || templates[0];
 
@@ -463,6 +548,19 @@ function BottomNav({ tab, setTab }) {
 
 function ConfirmSheet({ title, body, primary, onPrimary, onClose, danger }) {
   return <div className="modal-backdrop" onClick={onClose}><div className="confirm-sheet" onClick={(e) => e.stopPropagation()}><div className="sheet-handle" /><div className="sheet-symbol">Ω</div><h2>{title}</h2><p>{body}</p><button className={danger ? 'sheet-danger' : 'sheet-primary'} onClick={onPrimary}>{primary}</button><button className="sheet-cancel" onClick={onClose}>Keep training</button></div></div>;
+}
+
+function TemplateChangesSheet({ changes, defaultName, onSave, onFinish, onClose }) {
+  const [name, setName] = useState(defaultName);
+  return <div className="modal-backdrop" onClick={onClose}><div className="confirm-sheet template-change-sheet" onClick={(event) => event.stopPropagation()}>
+    <div className="sheet-handle" /><div className="sheet-symbol">Δ</div><span className="kicker">THE RITUAL EVOLVED</span><h2>You changed the template</h2>
+    <p>Ascension detected a difference between the sacred template and what you forged today.</p>
+    <div className="template-change-list">{changes.map((change, index) => <div className={change.type} key={`${change.title}-${change.detail}-${index}`}><b>{change.title}</b><span>{change.detail}</span></div>)}</div>
+    <label className="template-name-field"><span>NEW TEMPLATE NAME</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
+    <button className="sheet-primary" onClick={() => onSave(name)}>SAVE AS NEW TEMPLATE</button>
+    <button className="sheet-secondary" onClick={onFinish}>FINISH WORKOUT ONLY</button>
+    <button className="sheet-cancel" onClick={onClose}>Return to workout</button>
+  </div></div>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
