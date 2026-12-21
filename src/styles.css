@@ -287,8 +287,7 @@ body { overflow-x: hidden; }
 .pr-weight .pr-stage > img { top: 67px; width: 112%; }
 .pr-steady { background: radial-gradient(circle at 64% 28%, rgba(122,76,21,.35), rgba(8,7,5,.92) 57%, #050403 86%); }
 .pr-steady .pr-lightning, .pr-first .pr-lightning { opacity: 0; animation: none; }
-.pr-steady .pr-stage > img, .pr-first .pr-stage > img { top: 72px; width: calc(100% - 24px); height: 64%; max-width: none; object-fit: cover; object-position: 70% center; border: 1px solid rgba(227,173,67,.52); filter: saturate(.92) contrast(1.04) drop-shadow(0 18px 28px rgba(0,0,0,.68)); animation: zeus-enter .72s cubic-bezier(.16,.9,.25,1.2) both, steady-breathe 2.8s .85s infinite alternate ease-in-out; }
-.pr-steady .pr-copy, .pr-first .pr-copy { padding-top: 94px; }
+.pr-steady .pr-stage > img, .pr-first .pr-stage > img { top: 68px; width: 104%; max-width: 445px; filter: drop-shadow(0 0 24px rgba(255,188,54,.36)) drop-shadow(0 20px 30px rgba(0,0,0,.55)); animation: zeus-enter .72s cubic-bezier(.16,.9,.25,1.2) both, steady-breathe 2.8s .85s infinite alternate ease-in-out; }
 .pr-lightning { position: absolute; z-index: 3; width: 74px; height: 310px; background: linear-gradient(#fff6c9, #ffc342 40%, rgba(213,120,16,.12)); clip-path: polygon(46% 0, 66% 0, 52% 33%, 74% 29%, 37% 100%, 44% 51%, 24% 55%); filter: drop-shadow(0 0 8px #ffc64c) drop-shadow(0 0 18px #c3760d); opacity: 0; animation: lightning-strike .85s .28s both; }
 .pr-lightning-one { top: 35px; left: -2px; transform: rotate(-11deg); }
 .pr-lightning-two { top: 16px; right: -5px; transform: scaleX(-1) rotate(-12deg); animation-delay: .42s; }
