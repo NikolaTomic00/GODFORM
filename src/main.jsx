@@ -330,7 +330,7 @@ function TemplateCard({ template, index, expanded, onToggle, onStart }) {
   return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" onClick={(e) => e.stopPropagation()}><MoreHorizontal size={17} /></button></div>
-    <div className="template-main"><div className="laurel">❯</div><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>
+    <div className="template-main"><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>
     {!expanded && <div className="exercise-preview">{template.exercises.slice(0, 3).map((ex) => ex.name).join('  ·  ')} {template.exercises.length > 3 && <span>+{template.exercises.length - 3}</span>}</div>}
     {expanded && <div className="template-exercise-list" onClick={(event) => event.stopPropagation()}>{template.exercises.map((exercise, exerciseIndex) => <div key={exercise.id}><b>{String(exerciseIndex + 1).padStart(2, '0')}</b><span>{exercise.name}</span><small>{exercise.sets.length}×</small></div>)}</div>}
     <div className="template-meta"><span><Dumbbell size={14} />{setCount} sets</span><span><Clock3 size={14} />~55 min</span><button onClick={(event) => { event.stopPropagation(); onStart(); }}>BEGIN <span>→</span></button></div>
@@ -380,7 +380,7 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
         </article>
       ))}
       <button className="add-exercise-button" onClick={addExercise}><Plus size={18} /> ADD EXERCISE</button>
-      <button className="cancel-workout" onClick={onBack}>Cancel workout</button>
+      <button className="cancel-workout" onClick={onBack}><X size={14} /> Cancel workout</button>
       <div className="workout-end-mark">Ψ</div>
     </div>
   </div>;
@@ -395,7 +395,7 @@ function SetRow({ set, setIndex, exercise, updateSet, completeSet, removeSet }) 
     <div className="set-entry-content">
       <div className="set-row">
         <button className="set-number" onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
-        <span className="previous">{set.previous}</span>
+        <span className="previous"><span>{set.previous}</span><small>RIR: {set.previousRir ?? '—'}</small></span>
         <div className="stepper-control kg-stepper"><button aria-label="Decrease weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(Math.max(0, roundLoad(weight - 2.5))))}>−</button><input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} /><button aria-label="Increase weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(roundLoad(weight + 2.5)))}>+</button></div>
         <div className="stepper-control"><button aria-label="Decrease repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(Math.max(0, reps - 1)))}>−</button><input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} /><button aria-label="Increase repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(reps + 1))}>+</button></div>
         <button className="set-delete" aria-label={`Delete set ${setIndex + 1}`} title="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={12} /></button>
