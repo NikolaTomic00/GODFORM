@@ -1,20 +1,79 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, Dumbbell,
   History, Link2, MoreHorizontal, Plus, RotateCcw, Search,
-  ShieldCheck, Sparkles, TimerReset, Trash2, Trophy, X,
+  ShieldCheck, Sparkles, Target, TimerReset, Trash2, TrendingUp, Trophy, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { seedHistory, templates } from './data';
+import { olympusAudio } from './audio';
 import './styles.css';
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
 const pad = (n) => String(n).padStart(2, '0');
 const formatElapsed = (seconds) => `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
 const formatTimer = (seconds) => `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
+const roundLoad = (value) => Math.round(value * 100) / 100;
+const parseMetric = (value) => Number(String(value).replace(',', '.'));
+
+function createSetAchievement(set, exerciseName) {
+  const match = String(set.previous || '').match(/([\d.,]+)\s*kg\s*[×x]\s*(\d+)/i);
+  const weight = parseMetric(set.kg);
+  const reps = parseMetric(set.reps);
+  if (![weight, reps].every(Number.isFinite)) return null;
+  if (!match) return {
+    isPR: false, exerciseName, gain: `${weight} KG × ${reps}`, detail: 'FIRST MARK RECORDED',
+    message: 'ONE STEP CLOSER TO ASCENSION.',
+  };
+  const previousWeight = Number(match[1].replace(',', '.'));
+  const previousReps = Number(match[2]);
+  if (![previousWeight, previousReps].every(Number.isFinite)) return null;
+  const weightGain = roundLoad(weight - previousWeight);
+  const repGain = reps - previousReps;
+  if (weightGain > 0) return {
+    isPR: true, exerciseName, gain: `+${weightGain} KG${repGain > 0 ? ` · +${repGain} REP${repGain === 1 ? '' : 'S'}` : ''}`,
+    detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
+    message: 'ONE STEP CLOSER TO ASCENSION.',
+  };
+  if (weight === previousWeight && repGain > 0) return {
+    isPR: true, exerciseName, gain: `+${repGain} REP${repGain === 1 ? '' : 'S'}`,
+    detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
+    message: 'ONE STEP CLOSER TO ASCENSION.',
+  };
+  return {
+    isPR: false, exerciseName, gain: `${weight} KG × ${reps}`, detail: `PREVIOUS ${previousWeight}×${previousReps}`,
+    message: 'ONE STEP CLOSER TO ASCENSION.',
+  };
+}
+
+function calculateRepPath(goal) {
+  let weight = Number(goal.currentWeight);
+  let reps = Number(goal.currentReps);
+  const goalWeight = Number(goal.goalWeight);
+  const goalReps = Number(goal.goalReps);
+  const load = Math.max(.25, Number(goal.load) || 2.5);
+  if (![weight, reps, goalWeight, goalReps].every(Number.isFinite) || weight <= 0 || reps <= 0 || goalWeight < weight) return [];
+  if (weight === goalWeight && reps >= goalReps) return [];
+  const path = [];
+  let guard = 0;
+  while ((weight < goalWeight || (weight === goalWeight && reps < goalReps)) && guard < 200) {
+    if (weight === goalWeight) reps = Math.min(reps + 1, goalReps);
+    else if (reps < 8) reps += 1;
+    else { weight = Math.min(roundLoad(weight + load), goalWeight); reps = 5; }
+    path.push({ weight, reps });
+    guard += 1;
+  }
+  return path;
+}
 
 function BrandMark({ compact = false }) {
-  return <div className={`brand-mark ${compact ? 'compact' : ''}`}><span className="brand-spear">Ψ</span><span>GODFORM</span></div>;
+  return <div className={`brand-mark ${compact ? 'compact' : ''}`}><span className="brand-spear">Ψ</span><span>ASCENSION</span></div>;
+}
+
+function SoundToggle({ muted, onToggle }) {
+  return <button className={`icon-button sound-toggle ${muted ? 'muted' : ''}`} onClick={onToggle} aria-label={muted ? 'Enable Olympus audio' : 'Mute Olympus audio'} title={muted ? 'Unmute Olympus audio' : 'Mute Olympus audio'}>
+    {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+  </button>;
 }
 
 function App() {
@@ -24,6 +83,16 @@ function App() {
   const [rest, setRest] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState('');
+  const [prCelebration, setPrCelebration] = useState(null);
+  const [soundMuted, setSoundMuted] = useState(() => olympusAudio.isMuted());
+  const [strengthGoals, setStrengthGoals] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('godform-strength-goals')) || [{
+        id: 'goal-tbar-row', exerciseId: 'T-Bar Row-2', name: 'T-Bar Row', program: 'MYTHICAL BEAST SLAYER',
+        currentWeight: '90', currentReps: '6', goalWeight: '100', goalReps: '6', load: '2.5',
+      }];
+    } catch { return []; }
+  });
   const [history, setHistory] = useState(() => {
     try { return JSON.parse(localStorage.getItem('godform-history')) || seedHistory; }
     catch { return seedHistory; }
@@ -45,6 +114,10 @@ function App() {
     localStorage.setItem('godform-history', JSON.stringify(history));
   }, [history]);
 
+  useEffect(() => {
+    localStorage.setItem('godform-strength-goals', JSON.stringify(strengthGoals));
+  }, [strengthGoals]);
+
   const flash = (text) => {
     setToast(text);
     window.setTimeout(() => setToast(''), 2200);
@@ -52,8 +125,16 @@ function App() {
 
   const startWorkout = (template) => {
     const source = template || { id: 'empty', name: 'UNTITLED ODYSSEY', god: 'FREESTYLE', quote: 'Begin. The path will appear.', exercises: [] };
+    olympusAudio.playStart();
     setActive(deepClone(source)); setElapsed(0); setRest(null); setSheet(null);
   };
+
+  const toggleSound = () => setSoundMuted((current) => {
+    const next = !current;
+    olympusAudio.setMuted(next);
+    if (!next) olympusAudio.playToggle();
+    return next;
+  });
 
   const updateSet = (exerciseId, setId, key, value) => setActive((workout) => ({
     ...workout,
@@ -67,6 +148,12 @@ function App() {
     updateSet(exercise.id, set.id, 'done', nextDone);
     if (nextDone) {
       setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name });
+      const achievement = createSetAchievement(set, exercise.name);
+      if (achievement) {
+        olympusAudio.playClaim(achievement.isPR);
+        setPrCelebration({ ...achievement, id: Date.now() });
+        navigator.vibrate?.(achievement.isPR ? [70, 45, 130] : [60, 35, 80]);
+      }
       flash('Set conquered · Rest timer started');
     }
   };
@@ -101,6 +188,7 @@ function App() {
         return [`${completed.length}×`, ex.name, best ? `${best.kg} kg × ${best.reps}` : '—'];
       }),
     };
+    olympusAudio.playFinish();
     setHistory((items) => [item, ...items]);
     setActive(null); setRest(null); setTab('history'); setSheet(null); flash('Workout entered the chronicles');
   };
@@ -127,16 +215,19 @@ function App() {
               workout={active} elapsed={elapsed} rest={rest} setRest={setRest}
               onBack={() => setSheet('discard')} onFinish={() => setSheet('finish')}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet}
-              setActive={setActive} flash={flash}
+              setActive={setActive} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound}
             />
           ) : tab === 'workout' ? (
-            <StartScreen startWorkout={startWorkout} flash={flash} />
+            <StartScreen startWorkout={startWorkout} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
+          ) : tab === 'history' ? (
+            <HistoryScreen items={history} startWorkout={startWorkout} soundMuted={soundMuted} onToggleSound={toggleSound} />
           ) : (
-            <HistoryScreen items={history} startWorkout={startWorkout} />
+            <StrengthScreen goals={strengthGoals} setGoals={setStrengthGoals} flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
           )}
           {!active && <BottomNav tab={tab} setTab={setTab} />}
           {rest && active && <RestDock rest={rest} setRest={setRest} />}
           {toast && <div className="toast"><ShieldCheck size={16} />{toast}</div>}
+          {prCelebration && <PRCelebration key={prCelebration.id} achievement={prCelebration} onClose={() => setPrCelebration(null)} />}
         </div>
       </section>
 
@@ -146,9 +237,9 @@ function App() {
   );
 }
 
-function StartScreen({ startWorkout, flash }) {
+function StartScreen({ startWorkout, flash, soundMuted, onToggleSound }) {
   return <div className="screen start-screen">
-    <header className="topbar"><BrandMark compact /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></header>
+    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></div></header>
     <section className="hero-panel" aria-label="Gods of Olympus" />
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => flash('Template editor arrives in the next phase')}><Plus size={15} /> New</button></div>
@@ -175,20 +266,20 @@ function TemplateCard({ template, index, onStart }) {
   </article>;
 }
 
-function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, setActive, flash }) {
+function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, setActive, flash, soundMuted, onToggleSound }) {
   const [expandedNote, setExpandedNote] = useState(null);
   const done = workout.exercises.flatMap((e) => e.sets).filter((s) => s.done).length;
   const total = workout.exercises.flatMap((e) => e.sets).length;
 
   const addExercise = () => {
     const id = `custom-${Date.now()}`;
-    setActive((w) => ({ ...w, exercises: [...w.exercises, { id, name: 'New Exercise', note: '', rest: 180, sets: [{ id: `${id}-1`, type: 'W', previous: '—', kg: '', reps: '', done: false }] }] }));
+    setActive((w) => ({ ...w, exercises: [...w.exercises, { id, name: 'New Exercise', note: '', rest: 180, sets: [{ id: `${id}-1`, type: 'W', previous: '—', kg: '', reps: '', rir: 0, done: false }] }] }));
     flash('Exercise added');
   };
 
   return <div className="screen workout-screen">
     <header className="workout-header">
-      <button className="icon-button" onClick={onBack}><ArrowLeft size={21} /></button>
+      <div className="workout-header-actions"><button className="icon-button" onClick={onBack}><ArrowLeft size={21} /></button><SoundToggle muted={soundMuted} onToggle={onToggleSound} /></div>
       <div className="live-time"><span className="live-dot" />{formatElapsed(elapsed)}<small>{done}/{total} sets</small></div>
       <button className="finish-button" onClick={onFinish}>FINISH</button>
     </header>
@@ -204,7 +295,7 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
           </div>
           {(exercise.note || expandedNote === exercise.id) && <div className="exercise-note"><Sparkles size={14} /><input value={exercise.note} placeholder="Add a sacred note…" onChange={(e) => setActive((w) => ({ ...w, exercises: w.exercises.map((x) => x.id === exercise.id ? { ...x, note: e.target.value } : x) }))} /></div>}
           <div className="set-table">
-            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span><Check size={15} /></span><span /></div>
+            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span></div>
             {exercise.sets.map((set, setIndex) => <SetRow key={set.id} set={set} setIndex={setIndex} exercise={exercise} updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
           </div>
           <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET <span>({formatTimer(exercise.rest)})</span></button><button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button></div>
@@ -219,14 +310,47 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
 
 function SetRow({ set, setIndex, exercise, updateSet, completeSet, removeSet }) {
   const [menu, setMenu] = useState(false);
-  return <div className={`set-row ${set.done ? 'completed' : ''}`}>
-    <button className="set-number" onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
-    <span className="previous">{set.previous}</span>
-    <input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} />
-    <input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} />
-    <button className="check-set" onClick={() => completeSet(exercise, set)}><Check size={18} /></button>
-    <button className="remove-set" title="Delete set" aria-label="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={13} /></button>
-    {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button><button className="danger" onClick={() => removeSet(exercise.id, set.id)}><Trash2 size={13} /> Delete</button></div>}
+  const [dragX, setDragX] = useState(0);
+  const swipeStart = React.useRef(null);
+  const swipeDistance = React.useRef(0);
+  const rir = Number(set.rir) || 0;
+  const weight = Number(set.kg) || 0;
+  const reps = Number(set.reps) || 0;
+  const beginSwipe = (event) => {
+    if (event.target.closest('button, input')) return;
+    swipeStart.current = event.clientX;
+    swipeDistance.current = 0;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const moveSwipe = (event) => {
+    if (swipeStart.current === null) return;
+    const distance = Math.max(0, Math.min(125, event.clientX - swipeStart.current));
+    swipeDistance.current = distance;
+    setDragX(distance);
+  };
+  const endSwipe = () => {
+    if (swipeStart.current === null) return;
+    const shouldDelete = swipeDistance.current > 88;
+    swipeStart.current = null;
+    swipeDistance.current = 0;
+    setDragX(0);
+    if (shouldDelete) removeSet(exercise.id, set.id);
+  };
+  return <div className={`set-entry ${set.done ? 'completed' : ''}`} onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={endSwipe}>
+    <div className={`swipe-delete-hint ${dragX > 88 ? 'armed' : ''}`} />
+    <div className="set-entry-content" style={{ transform: `translateX(${dragX}px)`, transition: dragX > 0 ? 'none' : 'transform .18s ease, background .22s, box-shadow .22s' }}>
+      <div className="set-row">
+        <button className="set-number" onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
+        <span className="previous">{set.previous}</span>
+        <div className="stepper-control kg-stepper"><button aria-label="Decrease weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(Math.max(0, roundLoad(weight - 2.5))))}>−</button><input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} /><button aria-label="Increase weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(roundLoad(weight + 2.5)))}>+</button></div>
+        <div className="stepper-control"><button aria-label="Decrease repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(Math.max(0, reps - 1)))}>−</button><input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} /><button aria-label="Increase repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(reps + 1))}>+</button></div>
+        {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button><button className="danger" onClick={() => removeSet(exercise.id, set.id)}><Trash2 size={13} /> Delete</button></div>}
+      </div>
+      <div className="set-actions-row">
+        <div className="rir-inline"><span>RIR</span><div className="stepper-control"><button aria-label="Decrease reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.max(0, rir - 1))}>−</button><strong>{rir}</strong><button aria-label="Increase reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.min(10, rir + 1))}>+</button></div></div>
+        <button className="conquer-set" onClick={() => completeSet(exercise, set)}><Check size={16} />{set.done ? 'SET CONQUERED' : 'CLAIM THE SET'}</button>
+      </div>
+    </div>
   </div>;
 }
 
@@ -237,14 +361,39 @@ function RestDock({ rest, setRest }) {
     <button onClick={() => setRest(null)}><X size={18} /></button>
     <div><span>RESTING AFTER</span><p>{rest.exercise}</p></div>
     <strong>{formatTimer(rest.remaining)}</strong>
-    <button onClick={() => setRest((r) => ({ ...r, remaining: r.remaining + 30 }))}>+30</button>
+    <button className="rest-adjust" onClick={() => setRest((r) => ({ ...r, remaining: Math.max(0, r.remaining - 30) }))}>−30</button>
+    <button className="rest-adjust" onClick={() => setRest((r) => ({ ...r, remaining: r.remaining + 30 }))}>+30</button>
   </div>;
 }
 
-function HistoryScreen({ items, startWorkout }) {
+function PRCelebration({ achievement, onClose }) {
+  useEffect(() => {
+    const timeout = window.setTimeout(onClose, 5200);
+    return () => window.clearTimeout(timeout);
+  }, [achievement]);
+  return <div className="pr-celebration" role="dialog" aria-label={achievement.isPR ? 'Personal record achieved' : 'Set conquered'} onClick={onClose}>
+    <div className="pr-lightning pr-lightning-one" /><div className="pr-lightning pr-lightning-two" />
+    <div className="pr-rings"><i /><i /><i /></div>
+    <div className="pr-sparks">{Array.from({ length: 16 }, (_, index) => <i key={index} style={{ '--spark': index }} />)}</div>
+    <button className="pr-close" onClick={onClose} aria-label="Close personal record celebration"><X size={18} /></button>
+    <div className="pr-stage" onClick={(event) => event.stopPropagation()}>
+      <div className={`pr-crown ${achievement.isPR ? 'is-pr' : ''}`}><Trophy size={15} />{achievement.isPR ? 'PERSONAL RECORD' : 'SET CONQUERED'}</div>
+      <img src="/zeus-pr-mascot.png" alt="Zeus celebrating your personal record" />
+      <div className="pr-copy">
+        <span>{achievement.exerciseName}</span>
+        <strong>{achievement.gain}</strong>
+        <small>{achievement.detail}</small>
+        <h2>OLYMPUS<br />HAS WITNESSED YOU.</h2>
+        <p>{achievement.message}</p>
+      </div>
+    </div>
+  </div>;
+}
+
+function HistoryScreen({ items, startWorkout, soundMuted, onToggleSound }) {
   const [open, setOpen] = useState(null);
   return <div className="screen history-screen">
-    <header className="topbar"><BrandMark compact /><button className="icon-button"><CalendarDays size={20} /></button></header>
+    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button"><CalendarDays size={20} /></button></div></header>
     <section className="history-hero"><span className="eyebrow">The chronicles</span><h2>HISTORY</h2><p>Proof that legends are built, not born.</p><div className="history-summary"><span><b>{items.length}</b> rituals</span><i /><span><b>{items.reduce((a, i) => a + i.prs, 0)}</b> victories</span></div></section>
     <section className="history-content">
       <div className="month-title"><span>DECEMBER · 2026</span><div /></div>
@@ -268,11 +417,74 @@ function HistoryCard({ item, index, open, onToggle, onRepeat }) {
   </article>;
 }
 
+function StrengthScreen({ goals, setGoals, flash, soundMuted, onToggleSound }) {
+  const [selectedTemplateId, setSelectedTemplateId] = useState('upper');
+  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || templates[0];
+
+  const makeGoal = (exercise) => {
+    const base = exercise.sets[0] || { kg: '0', reps: '5' };
+    return {
+      id: `goal-${exercise.id}`, exerciseId: exercise.id, name: exercise.name, program: selectedTemplate.name,
+      currentWeight: String(base.kg || 0), currentReps: String(base.reps || 5),
+      goalWeight: String(roundLoad((Number(base.kg) || 0) + 10)), goalReps: String(base.reps || 5), load: '2.5',
+    };
+  };
+  const displayedGoals = selectedTemplate.exercises.map((exercise) => goals.find((goal) => goal.exerciseId === exercise.id) || makeGoal(exercise));
+
+  const updateGoal = (id, key, value) => setGoals((items) => {
+    const displayedGoal = displayedGoals.find((goal) => goal.id === id);
+    return items.some((goal) => goal.id === id)
+      ? items.map((goal) => goal.id === id ? { ...goal, [key]: value } : goal)
+      : [...items, { ...displayedGoal, [key]: value }];
+  });
+
+  return <div className="screen strength-screen">
+    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><div className="strength-header-icon"><TrendingUp size={19} /></div></div></header>
+    <section className="strength-hero">
+      <span className="eyebrow">Progressive overload</span><h2>STRENGTH<br />GOALS</h2>
+      <p>One more rep. One step closer to godhood.</p>
+      <div className="strength-rule"><span>5</span><i />6<i />7<i />8<i className="load-jump" /><span>+ LOAD</span></div>
+    </section>
+    <section className="strength-content">
+      <div className="program-selector-label"><span>CHOOSE YOUR SPLIT</span><p>Every lift. One path to ascension.</p></div>
+      <div className="program-selector">
+        {templates.map((template) => <button key={template.id} className={selectedTemplateId === template.id ? 'active' : ''} onClick={() => setSelectedTemplateId(template.id)}>
+          <span>{template.id === 'upper' ? 'I' : 'II'}</span><div><b>{template.name}</b><small>{template.exercises.length} lifts · {template.subtitle}</small></div><Check size={16} />
+        </button>)}
+      </div>
+      <div className="strength-section-title"><div><span>LIFTS IN THIS SPLIT</span><h3>{selectedTemplate.id === 'upper' ? 'Upper ritual' : 'Lower ritual'}</h3></div><b>{displayedGoals.length}</b></div>
+      <div className="goal-stack">
+        {displayedGoals.map((goal, index) => <StrengthGoalCard key={goal.id} goal={goal} index={index} updateGoal={updateGoal} />)}
+      </div>
+      <div className="bottom-space" />
+    </section>
+  </div>;
+}
+
+function StrengthGoalCard({ goal, index, updateGoal }) {
+  const path = calculateRepPath(goal);
+  const preview = path.length > 7 ? [...path.slice(0, 6), null, path[path.length - 1]] : path;
+  const reached = Number(goal.currentWeight) >= Number(goal.goalWeight) && Number(goal.currentReps) >= Number(goal.goalReps);
+  return <article className="strength-goal-card">
+    <div className="goal-card-glow" />
+    <div className="goal-head"><div className="exercise-index">{String(index + 1).padStart(2, '0')}</div><div><span>{goal.program}</span><h3>{goal.name}</h3></div><div className="goal-status-icon"><Target size={15} /></div></div>
+    <div className="goal-values">
+      <div className="goal-value-group"><span>CURRENT</span><div><label><input inputMode="decimal" value={goal.currentWeight} onChange={(e) => updateGoal(goal.id, 'currentWeight', e.target.value)} /><small>KG</small></label><b>×</b><label><input inputMode="numeric" value={goal.currentReps} onChange={(e) => updateGoal(goal.id, 'currentReps', e.target.value)} /><small>REPS</small></label></div></div>
+      <div className="goal-arrow">→</div>
+      <div className="goal-value-group target"><span>GOAL</span><div><label><input inputMode="decimal" value={goal.goalWeight} onChange={(e) => updateGoal(goal.id, 'goalWeight', e.target.value)} /><small>KG</small></label><b>×</b><label><input inputMode="numeric" value={goal.goalReps} onChange={(e) => updateGoal(goal.id, 'goalReps', e.target.value)} /><small>REPS</small></label></div></div>
+    </div>
+    <div className="load-row"><span><Dumbbell size={15} /> LOAD INCREMENT</span><div>{['1.25', '2.5', '5'].map((load) => <button className={goal.load === load ? 'active' : ''} key={load} onClick={() => updateGoal(goal.id, 'load', load)}>+{load}</button>)}</div></div>
+    <div className="rep-result"><div className="target-orbit"><Target size={22} /></div><div><span>REMAINING PROGRESSION</span><strong>{reached ? 'GOAL CONQUERED' : `${path.length} +1 REP STEPS`}</strong></div></div>
+    {!reached && <div className="rep-path"><span className="path-start">{goal.currentWeight}×{goal.currentReps}</span>{preview.map((step, i) => step ? <React.Fragment key={`${step.weight}-${step.reps}-${i}`}><i>›</i><span className={i === preview.length - 1 ? 'path-goal' : ''}>{step.weight}×{step.reps}</span></React.Fragment> : <b key={`dots-${i}`}>•••</b>)}</div>}
+    <p className="goal-formula">Build to 8 reps, add {goal.load} kg, reset to 5 — repeat until the target falls.</p>
+  </article>;
+}
+
 function BottomNav({ tab, setTab }) {
   return <nav className="bottom-nav">
-    <button className={tab === 'workout' ? 'active' : ''} onClick={() => setTab('workout')}><span><Dumbbell size={22} /></span><small>WORKOUT</small></button>
-    <div className="nav-crest">Ψ</div>
     <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}><span><History size={22} /></span><small>HISTORY</small></button>
+    <button className={`workout-nav ${tab === 'workout' ? 'active' : ''}`} onClick={() => setTab('workout')}><span><Dumbbell size={23} /></span><small>WORKOUT</small></button>
+    <button className={tab === 'strength' ? 'active' : ''} onClick={() => setTab('strength')}><span><TrendingUp size={22} /></span><small>STRENGTH</small></button>
   </nav>;
 }
 

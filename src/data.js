@@ -36,6 +36,7 @@ const toExercise = ([name, count, kg, reps], index) => ({
     previous: `${kg} kg × ${reps}`,
     kg,
     reps,
+    rir: 0,
     done: false,
   })),
 });
