@@ -440,7 +440,7 @@ function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, 
 function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
   const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   const artIndex = template.sourceTemplateId === 'lower' || template.id === 'lower' ? 1 : 0;
-  return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
+  return <article className={`template-card template-${artIndex} ${template.id === 'upper' ? 'template-upper' : ''} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button></div>
     <div className="template-main"><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>

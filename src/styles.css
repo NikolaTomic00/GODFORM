@@ -97,6 +97,8 @@ body { overflow-x: hidden; }
 .template-exercise-list b { color: #6f6658; font: 700 8px Cinzel; }
 .template-exercise-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d8cdb9; font-size: 9px; }
 .template-exercise-list small { color: var(--gold); font: 800 8px Cinzel; text-align: right; }
+.template-upper .template-exercise-list span { font-size: 13px; line-height: 1.25; white-space: normal; }
+.template-upper .template-exercise-list small { font-size: 12px; }
 .template-meta { display: flex; align-items: center; gap: 14px; padding-top: 11px; }
 .template-meta > span { display: flex; align-items: center; gap: 5px; color: #a49b8e; font-size: 9px; }
 .template-meta > span svg { color: var(--gold); }
