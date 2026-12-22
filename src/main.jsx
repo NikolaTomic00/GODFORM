@@ -83,12 +83,42 @@ function getTemplateChanges(workout) {
   return changes;
 }
 
+const hasSetResult = (set) => String(set?.kg ?? '').trim() !== '' && String(set?.reps ?? '').trim() !== ''
+  && Number.isFinite(parseMetric(set.kg)) && Number.isFinite(parseMetric(set.reps));
+
+const bestSet = (sets) => [...sets].sort((a, b) => {
+  const weightDifference = parseMetric(b.kg) - parseMetric(a.kg);
+  return weightDifference || parseMetric(b.reps) - parseMetric(a.reps);
+})[0];
+
+function updateTemplateFromWorkout(template, workout, adoptStructure = false) {
+  const sourceExercises = adoptStructure ? workout.exercises : template.exercises;
+  const exercises = sourceExercises.map((sourceExercise) => {
+    const performedExercise = workout.exercises.find((exercise) => exercise.id === sourceExercise.id)
+      || workout.exercises.find((exercise) => exercise.name === sourceExercise.name);
+    return {
+      ...deepClone(sourceExercise),
+      sets: sourceExercise.sets.map((sourceSet, setIndex) => {
+        const result = performedExercise?.sets[setIndex];
+        if (!hasSetResult(result)) return { ...sourceSet, done: false };
+        return {
+          ...sourceSet,
+          kg: String(result.kg), reps: String(result.reps), rir: Number(result.rir) || 0,
+          previous: `${result.kg} kg × ${result.reps}`, previousRir: Number(result.rir) || 0, done: false,
+        };
+      }),
+    };
+  });
+  const setCount = exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+  return { ...template, exercises, subtitle: `${adoptStructure ? 'Updated' : (template.subtitle?.split('·')[0]?.trim() || 'Workout')} · ${setCount} sets` };
+}
+
 function calculateRepPath(goal) {
-  let weight = Number(goal.currentWeight);
-  let reps = Number(goal.currentReps);
-  const goalWeight = Number(goal.goalWeight);
-  const goalReps = Number(goal.goalReps);
-  const load = Math.max(.25, Number(goal.load) || 2.5);
+  let weight = parseMetric(goal.currentWeight);
+  let reps = parseMetric(goal.currentReps);
+  const goalWeight = parseMetric(goal.goalWeight);
+  const goalReps = parseMetric(goal.goalReps);
+  const load = Math.max(.25, parseMetric(goal.load) || 2.5);
   if (![weight, reps, goalWeight, goalReps].every(Number.isFinite) || weight <= 0 || reps <= 0 || goalWeight < weight) return [];
   if (weight === goalWeight && reps >= goalReps) return [];
   const path = [];
@@ -122,9 +152,13 @@ function App() {
   const [toast, setToast] = useState('');
   const [prCelebration, setPrCelebration] = useState(null);
   const [soundMuted, setSoundMuted] = useState(() => olympusAudio.isMuted());
-  const [customTemplates, setCustomTemplates] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('godform-custom-templates')) || []; }
-    catch { return []; }
+  const [programTemplates, setProgramTemplates] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('godform-program-templates'));
+      if (Array.isArray(saved) && saved.length) return saved;
+      const legacyCustom = JSON.parse(localStorage.getItem('godform-custom-templates')) || [];
+      return [...deepClone(templates), ...legacyCustom];
+    } catch { return deepClone(templates); }
   });
   const [strengthGoals, setStrengthGoals] = useState(() => {
     try {
@@ -160,10 +194,10 @@ function App() {
   }, [strengthGoals]);
 
   useEffect(() => {
-    localStorage.setItem('godform-custom-templates', JSON.stringify(customTemplates));
-  }, [customTemplates]);
+    localStorage.setItem('godform-program-templates', JSON.stringify(programTemplates));
+  }, [programTemplates]);
 
-  const availableTemplates = [...templates, ...customTemplates];
+  const availableTemplates = programTemplates;
 
   const flash = (text) => {
     setToast(text);
@@ -219,22 +253,63 @@ function App() {
     exercises: workout.exercises.map((ex) => ex.id !== exerciseId ? ex : { ...ex, sets: ex.sets.filter((s) => s.id !== setId) }),
   }));
 
-  const finishWorkout = () => {
+  const finishWorkout = (updateStructure = false) => {
     const allSets = active.exercises.flatMap((ex) => ex.sets);
     const doneSets = allSets.filter((set) => set.done);
-    const volume = doneSets.reduce((sum, set) => sum + (Number(set.kg) || 0) * (Number(set.reps) || 0), 0);
+    const recordedSets = allSets.filter(hasSetResult);
+    const volume = recordedSets.reduce((sum, set) => sum + parseMetric(set.kg) * parseMetric(set.reps), 0);
+    const exerciseData = active.exercises.map((exercise) => {
+      const sets = exercise.sets.filter(hasSetResult);
+      return { id: exercise.id, name: exercise.name, sets: sets.map((set) => ({
+        kg: String(set.kg), reps: String(set.reps), rir: Number(set.rir) || 0, claimed: Boolean(set.done), type: set.type,
+      })) };
+    }).filter((exercise) => exercise.sets.length);
     const item = {
       id: `h-${Date.now()}`, name: active.name,
       date: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(new Date()),
       day: new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date()),
       duration: elapsed < 3600 ? `${Math.max(1, Math.round(elapsed / 60))}m` : `${Math.floor(elapsed / 3600)}h ${Math.round((elapsed % 3600) / 60)}m`,
-      volume: `${volume.toLocaleString()} kg`, prs: Math.min(3, Math.floor(doneSets.length / 4)),
-      exercises: active.exercises.filter((ex) => ex.sets.some((s) => s.done)).map((ex) => {
-        const completed = ex.sets.filter((s) => s.done);
-        const best = completed.sort((a, b) => (Number(b.kg) * Number(b.reps)) - (Number(a.kg) * Number(a.reps)))[0];
-        return [`${completed.length}×`, ex.name, best ? `${best.kg} kg × ${best.reps}` : '—'];
+      volume: `${Math.round(volume).toLocaleString()} kg`,
+      prs: Math.min(9, recordedSets.filter((set) => createSetAchievement(set, '')?.isPR).length),
+      claimedSets: doneSets.length, exerciseData,
+      exercises: exerciseData.map((exercise) => {
+        const best = bestSet(exercise.sets);
+        return [`${exercise.sets.length}×`, exercise.name, best ? `${best.kg} kg × ${best.reps}` : '—'];
       }),
     };
+    const templateId = active._templateSnapshot?.id;
+    if (templateId) setProgramTemplates((items) => items.map((template) => template.id === templateId
+      ? updateTemplateFromWorkout(template, active, updateStructure)
+      : template));
+    setStrengthGoals((items) => {
+      const next = [...items];
+      exerciseData.forEach((performedExercise) => {
+        const best = bestSet(performedExercise.sets);
+        if (!best) return;
+        const existingIndex = next.findIndex((goal) => goal.exerciseId === performedExercise.id || goal.name === performedExercise.name);
+        if (existingIndex >= 0) {
+          const goal = next[existingIndex];
+          next[existingIndex] = {
+            ...goal,
+            initialWeight: goal.initialWeight ?? goal.currentWeight,
+            initialReps: goal.initialReps ?? goal.currentReps,
+            currentWeight: String(best.kg), currentReps: String(best.reps),
+          };
+          return;
+        }
+        const sourceExercise = active.exercises.find((exercise) => exercise.id === performedExercise.id);
+        const previousMatch = String(sourceExercise?.sets?.[0]?.previous || '').match(/([\d.,]+)\s*kg\s*[×x]\s*(\d+)/i);
+        const initialWeight = previousMatch ? Number(previousMatch[1].replace(',', '.')) : parseMetric(best.kg);
+        const initialReps = previousMatch ? Number(previousMatch[2]) : parseMetric(best.reps);
+        next.push({
+          id: `goal-${performedExercise.id}`, exerciseId: performedExercise.id, name: performedExercise.name, program: active.name,
+          initialWeight: String(initialWeight), initialReps: String(initialReps),
+          currentWeight: String(best.kg), currentReps: String(best.reps),
+          goalWeight: String(roundLoad(initialWeight + 10)), goalReps: String(initialReps), load: '2.5',
+        });
+      });
+      return next;
+    });
     olympusAudio.playFinish();
     setHistory((items) => [item, ...items]);
     setActive(null); setRest(null); setTab('history'); setSheet(null); flash('Workout entered the chronicles');
@@ -243,21 +318,6 @@ function App() {
   const requestFinish = () => {
     setRest(null);
     setSheet(getTemplateChanges(active).length ? 'template-changes' : 'finish');
-  };
-
-  const saveWorkoutAsTemplate = (name) => {
-    const id = `custom-${Date.now()}`;
-    const exercises = active.exercises.map((exercise, exerciseIndex) => ({
-      ...deepClone(exercise),
-      id: `${id}-exercise-${exerciseIndex}`,
-      sets: exercise.sets.map((set, setIndex) => ({ ...set, id: `${id}-exercise-${exerciseIndex}-set-${setIndex}`, done: false })),
-    }));
-    const setCount = exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
-    setCustomTemplates((items) => [...items, {
-      id, sourceTemplateId: active._sourceTemplateId, name: name.trim() || `${active.name} · ASCENDED`,
-      subtitle: `Custom ritual · ${setCount} sets`, god: 'FORGED RITUAL', quote: 'Shaped by battle. Ready for the next ascent.', exercises,
-    }]);
-    finishWorkout();
   };
 
   return (
@@ -298,8 +358,8 @@ function App() {
         </div>
       </section>
 
-      {sheet === 'finish' && <ConfirmSheet title="Complete the ritual?" body="Your completed sets, volume and victories will be saved to History." primary="Save workout" onPrimary={finishWorkout} onClose={() => setSheet(null)} />}
-      {sheet === 'template-changes' && <TemplateChangesSheet changes={getTemplateChanges(active)} defaultName={`${active.name} · ASCENDED`} onSave={saveWorkoutAsTemplate} onFinish={finishWorkout} onClose={() => setSheet(null)} />}
+      {sheet === 'finish' && <ConfirmSheet title="Complete the ritual?" body="Every recorded set will enter History, even if it was not claimed." primary="Save workout" onPrimary={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
+      {sheet === 'template-changes' && <TemplateChangesSheet changes={getTemplateChanges(active)} onUpdate={() => finishWorkout(true)} onFinish={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
       {sheet === 'discard' && <ConfirmSheet danger title="Leave this workout?" body="The current workout will be discarded. Your legend deserves a finished chapter." primary="Discard workout" onPrimary={() => { setActive(null); setRest(null); setSheet(null); }} onClose={() => setSheet(null)} />}
     </main>
   );
@@ -389,8 +449,8 @@ function WorkoutScreen({ workout, elapsed, rest, setRest, onBack, onFinish, upda
 function SetRow({ set, setIndex, exercise, updateSet, completeSet, removeSet }) {
   const [menu, setMenu] = useState(false);
   const rir = Number(set.rir) || 0;
-  const weight = Number(set.kg) || 0;
-  const reps = Number(set.reps) || 0;
+  const weight = parseMetric(set.kg) || 0;
+  const reps = parseMetric(set.reps) || 0;
   return <div className={`set-entry ${set.done ? 'completed' : ''}`}>
     <div className="set-entry-content">
       <div className="set-row">
@@ -424,7 +484,7 @@ function RestDock({ rest, setRest }) {
 function PRCelebration({ achievement, onClose }) {
   const visuals = {
     reps: { image: '/zeus-pr-mascot.png', alt: 'Zeus celebrating your new repetition record' },
-    weight: { image: '/ares-weight-pr.png', alt: 'Ares raising a monumental weight' },
+    weight: { image: '/ares-weight-pr.png', alt: 'Zeus raising a monumental marble weight' },
     steady: { image: '/stoic-warrior-steady.png', alt: 'A stoic Greek warrior honoring patient progress' },
     first: { image: '/stoic-warrior-steady.png', alt: 'A Greek warrior witnessing the beginning of your ascent' },
   };
@@ -481,10 +541,13 @@ function StrengthScreen({ templates, goals, setGoals, flash, soundMuted, onToggl
 
   const makeGoal = (exercise) => {
     const base = exercise.sets[0] || { kg: '0', reps: '5' };
+    const baseWeight = parseMetric(base.kg) || 0;
+    const baseReps = parseMetric(base.reps) || 5;
     return {
       id: `goal-${exercise.id}`, exerciseId: exercise.id, name: exercise.name, program: selectedTemplate.name,
       currentWeight: String(base.kg || 0), currentReps: String(base.reps || 5),
-      goalWeight: String(roundLoad((Number(base.kg) || 0) + 10)), goalReps: String(base.reps || 5), load: '2.5',
+      initialWeight: String(baseWeight), initialReps: String(baseReps),
+      goalWeight: String(roundLoad(baseWeight + 10)), goalReps: String(baseReps), load: '2.5',
     };
   };
   const displayedGoals = selectedTemplate.exercises.map((exercise) => goals.find((goal) => goal.exerciseId === exercise.id) || makeGoal(exercise));
@@ -522,7 +585,11 @@ function StrengthScreen({ templates, goals, setGoals, flash, soundMuted, onToggl
 function StrengthGoalCard({ goal, index, updateGoal }) {
   const path = calculateRepPath(goal);
   const preview = path.length > 7 ? [...path.slice(0, 6), null, path[path.length - 1]] : path;
-  const reached = Number(goal.currentWeight) >= Number(goal.goalWeight) && Number(goal.currentReps) >= Number(goal.goalReps);
+  const reached = parseMetric(goal.currentWeight) >= parseMetric(goal.goalWeight) && parseMetric(goal.currentReps) >= parseMetric(goal.goalReps);
+  const initialWeight = parseMetric(goal.initialWeight ?? (parseMetric(goal.goalWeight) - 10));
+  const initialReps = parseMetric(goal.initialReps ?? goal.goalReps ?? 5);
+  const totalPath = calculateRepPath({ ...goal, currentWeight: initialWeight, currentReps: initialReps });
+  const progress = reached ? 100 : Math.max(0, Math.min(99, Math.round((1 - (path.length / Math.max(1, totalPath.length))) * 100)));
   return <article className="strength-goal-card">
     <div className="goal-card-glow" />
     <div className="goal-head"><div className="exercise-index">{String(index + 1).padStart(2, '0')}</div><div><span>{goal.program}</span><h3>{goal.name}</h3></div><div className="goal-status-icon"><Target size={15} /></div></div>
@@ -531,6 +598,7 @@ function StrengthGoalCard({ goal, index, updateGoal }) {
       <div className="goal-arrow">→</div>
       <div className="goal-value-group target"><span>GOAL</span><div><label><input inputMode="decimal" value={goal.goalWeight} onChange={(e) => updateGoal(goal.id, 'goalWeight', e.target.value)} /><small>KG</small></label><b>×</b><label><input inputMode="numeric" value={goal.goalReps} onChange={(e) => updateGoal(goal.id, 'goalReps', e.target.value)} /><small>REPS</small></label></div></div>
     </div>
+    <div className="strength-progress"><div><span>ASCENSION PROGRESS</span><b>{progress}%</b></div><div className="strength-progress-track"><i style={{ width: `${progress}%` }} /><em style={{ left: `${progress}%` }}>Ψ</em></div><small>{goal.currentWeight} KG · THE PATH TO {goal.goalWeight} KG</small></div>
     <div className="load-row"><span><Dumbbell size={15} /> LOAD INCREMENT</span><div>{['1.25', '2.5', '5'].map((load) => <button className={goal.load === load ? 'active' : ''} key={load} onClick={() => updateGoal(goal.id, 'load', load)}>+{load}</button>)}</div></div>
     <div className="rep-result"><div className="target-orbit"><Target size={22} /></div><div><span>REMAINING PROGRESSION</span><strong>{reached ? 'GOAL CONQUERED' : `${path.length} +1 REP STEPS`}</strong></div></div>
     {!reached && <div className="rep-path"><span className="path-start">{goal.currentWeight}×{goal.currentReps}</span>{preview.map((step, i) => step ? <React.Fragment key={`${step.weight}-${step.reps}-${i}`}><i>›</i><span className={i === preview.length - 1 ? 'path-goal' : ''}>{step.weight}×{step.reps}</span></React.Fragment> : <b key={`dots-${i}`}>•••</b>)}</div>}
@@ -550,15 +618,13 @@ function ConfirmSheet({ title, body, primary, onPrimary, onClose, danger }) {
   return <div className="modal-backdrop" onClick={onClose}><div className="confirm-sheet" onClick={(e) => e.stopPropagation()}><div className="sheet-handle" /><div className="sheet-symbol">Ω</div><h2>{title}</h2><p>{body}</p><button className={danger ? 'sheet-danger' : 'sheet-primary'} onClick={onPrimary}>{primary}</button><button className="sheet-cancel" onClick={onClose}>Keep training</button></div></div>;
 }
 
-function TemplateChangesSheet({ changes, defaultName, onSave, onFinish, onClose }) {
-  const [name, setName] = useState(defaultName);
+function TemplateChangesSheet({ changes, onUpdate, onFinish, onClose }) {
   return <div className="modal-backdrop" onClick={onClose}><div className="confirm-sheet template-change-sheet" onClick={(event) => event.stopPropagation()}>
     <div className="sheet-handle" /><div className="sheet-symbol">Δ</div><span className="kicker">THE RITUAL EVOLVED</span><h2>You changed the template</h2>
-    <p>Ascension detected a difference between the sacred template and what you forged today.</p>
+    <p>Ascension detected a difference between the current template and what you forged today.</p>
     <div className="template-change-list">{changes.map((change, index) => <div className={change.type} key={`${change.title}-${change.detail}-${index}`}><b>{change.title}</b><span>{change.detail}</span></div>)}</div>
-    <label className="template-name-field"><span>NEW TEMPLATE NAME</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
-    <button className="sheet-primary" onClick={() => onSave(name)}>SAVE AS NEW TEMPLATE</button>
-    <button className="sheet-secondary" onClick={onFinish}>FINISH WORKOUT ONLY</button>
+    <button className="sheet-primary" onClick={onUpdate}>UPDATE CURRENT TEMPLATE</button>
+    <button className="sheet-secondary" onClick={onFinish}>KEEP TEMPLATE · FINISH WORKOUT</button>
     <button className="sheet-cancel" onClick={onClose}>Return to workout</button>
   </div></div>;
 }
