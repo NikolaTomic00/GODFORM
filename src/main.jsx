@@ -403,8 +403,8 @@ function App() {
         { label: 'Delete', danger: true, onClick: () => setTemplateAction({ ...templateAction, type: 'delete' }) },
       ]} />}
       {templateAction?.type === 'rename' && <RenameTemplateSheet template={templateAction.template}
-        onClose={() => setTemplateAction(null)} onSave={(name) => {
-          setProgramTemplates((items) => items.map((item) => item.id === templateAction.template.id ? { ...item, name } : item));
+        onClose={() => setTemplateAction(null)} onSave={({ name, god }) => {
+          setProgramTemplates((items) => items.map((item) => item.id === templateAction.template.id ? { ...item, name, god } : item));
           setTemplateAction(null);
         }} />}
       {templateAction?.type === 'delete' && <ConfirmSheet danger title="Delete template?" body={templateAction.template.name}
@@ -440,7 +440,7 @@ function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, 
 function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
   const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   const artIndex = template.sourceTemplateId === 'lower' || template.id === 'lower' ? 1 : 0;
-  return <article className={`template-card template-${artIndex} ${template.id === 'upper' ? 'template-upper' : ''} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
+  return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button></div>
     <div className="template-main"><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>
@@ -499,7 +499,9 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
         <article className="exercise-card" key={exercise.id}>
           <div className="exercise-heading">
             <div className="exercise-index">{String(exerciseIndex + 1).padStart(2, '0')}</div>
-            <div><span>EXERCISE</span><h3>{exercise.name}</h3></div>
+            <button className="exercise-title-button" onClick={() => setAction({ type: 'analysis', id: exercise.id })}>
+              <span>EXERCISE</span><h3>{exercise.name}</h3>
+            </button>
             {!editingHistory && <div className="exercise-actions"><button aria-label={`Options for ${exercise.name}`} onClick={() => setAction({ type: 'menu', id: exercise.id })}><MoreHorizontal size={18} /></button></div>}
           </div>
           {exercise.note && <button className="exercise-note" onClick={() => setAction({ type: 'note', id: exercise.id })}>
@@ -522,10 +524,16 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
       <div className="workout-end-mark">Ψ</div>
     </div>
     {action?.type === 'menu' && selectedExercise && <OptionsSheet title={selectedExercise.name} onClose={closeAction} options={[
+      { label: 'View history', onClick: () => setAction({ ...action, type: 'analysis' }) },
       { label: selectedExercise.note ? 'Edit sticky note' : 'Add note', onClick: () => setAction({ ...action, type: 'note' }) },
       { label: 'Replace exercise', onClick: () => setAction({ ...action, type: 'replace' }) },
       { label: 'Remove exercise', danger: true, onClick: () => setAction({ ...action, type: 'remove' }) },
     ]} />}
+    {action?.type === 'analysis' && selectedExercise && <WorkflowSheet className="exercise-analysis-sheet" title={selectedExercise.name}
+      onClose={closeAction}>
+      <ExerciseAnalytics sessions={historyIndex.get(liftKey(selectedExercise))?.sessions ?? []}
+        onBack={closeAction} backLabel="Back to workout" />
+    </WorkflowSheet>}
     {action?.type === 'note' && selectedExercise && <StickyNoteSheet exercise={selectedExercise} onClose={closeAction} onSave={(note) => {
       saveNote(selectedExercise.id, note);
       closeAction();
@@ -775,12 +783,16 @@ function OptionsSheet({ title, options, onClose }) {
 
 function RenameTemplateSheet({ template, onSave, onClose }) {
   const [name, setName] = useState(template.name);
+  const [god, setGod] = useState(template.god ?? '');
   return <WorkflowSheet title="Rename template" onClose={onClose}>
-    <form onSubmit={(event) => { event.preventDefault(); if (name.trim()) onSave(name.trim()); }}>
+    <form onSubmit={(event) => { event.preventDefault(); if (name.trim() && god.trim()) onSave({ name: name.trim(), god: god.trim() }); }}>
       <label className="template-name-field"><span>TEMPLATE NAME</span>
         <input autoFocus value={name} onChange={(event) => setName(event.target.value)} />
       </label>
-      <button className="sheet-primary" disabled={!name.trim()}>Save name</button>
+      <label className="template-name-field"><span>RITUAL NAME</span>
+        <input value={god} placeholder="UPPER RITUAL" onChange={(event) => setGod(event.target.value)} />
+      </label>
+      <button className="sheet-primary" disabled={!name.trim() || !god.trim()}>Save names</button>
     </form>
   </WorkflowSheet>;
 }

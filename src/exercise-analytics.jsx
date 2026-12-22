@@ -18,12 +18,12 @@ const METRICS = [
   { id: 'reps', label: 'Total reps', unit: 'reps', value: (session) => session.reps },
 ];
 
-export function ExerciseAnalytics({ sessions, onBack }) {
+export function ExerciseAnalytics({ sessions, onBack, backLabel = 'All Exercises' }) {
   const latest = sessions[0];
   const record = bestSet(sessions.map((session) => session.best));
   const months = monthlyExerciseTotals(sessions);
   return <div className="exercise-analysis">
-    <button className="analysis-back" onClick={onBack}><ArrowLeft size={15} /> All Exercises</button>
+    <button className="analysis-back" onClick={onBack}><ArrowLeft size={15} /> {backLabel}</button>
     {!latest ? <div className="analysis-panel analysis-empty">
       <Dumbbell size={28} /><h3>No workout history yet</h3><p>Save a workout with this exercise to see its sets and progression here.</p>
     </div> : <>

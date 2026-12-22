@@ -97,8 +97,8 @@ body { overflow-x: hidden; }
 .template-exercise-list b { color: #6f6658; font: 700 8px Cinzel; }
 .template-exercise-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d8cdb9; font-size: 9px; }
 .template-exercise-list small { color: var(--gold); font: 800 8px Cinzel; text-align: right; }
-.template-upper .template-exercise-list span { font-size: 13px; line-height: 1.25; white-space: normal; }
-.template-upper .template-exercise-list small { font-size: 12px; }
+.template-exercise-list span { font-size: 13px; line-height: 1.25; white-space: normal; }
+.template-exercise-list small { font-size: 12px; }
 .template-meta { display: flex; align-items: center; gap: 14px; padding-top: 11px; }
 .template-meta > span { display: flex; align-items: center; gap: 5px; color: #a49b8e; font-size: 9px; }
 .template-meta > span svg { color: var(--gold); }
@@ -224,6 +224,9 @@ body { overflow-x: hidden; }
 .exercise-index { width: 39px; height: 47px; border: 1px solid var(--gold); display: grid; place-items: center; color: var(--gold-bright); font: 700 15px Cinzel; clip-path: polygon(50% 0, 100% 18%, 90% 82%, 50% 100%, 10% 82%, 0 18%); }
 .exercise-heading span { font-size: 9px; font-weight: 900; letter-spacing: .18em; color: #8f826e; }
 .exercise-heading h3 { margin: 4px 0 0; font: 700 18px/1.2 Cinzel; color: #f0e8d9; }
+.exercise-title-button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.exercise-title-button h3 { text-decoration: underline; text-decoration-color: rgba(226,173,67,.32); text-underline-offset: 4px; }
+.exercise-title-button:hover h3, .exercise-title-button:focus-visible h3 { color: var(--gold-bright); text-decoration-color: var(--gold); }
 .exercise-actions { display: flex; gap: 5px; }
 .exercise-actions button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #211d15; color: var(--gold); display: grid; place-items: center; }
 .exercise-note { width: calc(100% - 26px); margin: 0 13px 13px; padding: 10px 13px; display: flex; align-items: center; gap: 10px; border: 0; background: rgba(203,144,29,.09); border-left: 3px solid var(--gold); color: #cdbd9c; font-size: 12px; text-align: left; }
