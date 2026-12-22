@@ -209,6 +209,8 @@ body { overflow-x: hidden; }
 .live-dot { display: inline-block; width: 6px; height: 6px; background: var(--green); border-radius: 50%; margin-right: 6px; box-shadow: 0 0 8px var(--green); animation: pulse 1.5s infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 .finish-button { height: 36px; border: 1px solid #e6b246; border-radius: 4px; background: linear-gradient(135deg, #dba43b, #8e5b18); color: #161006; font-size: 10px; font-weight: 900; letter-spacing: .1em; }
+.finish-button:disabled, .workflow-options button:disabled { opacity: .45; cursor: default; }
+.history-edit-hint { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; background: #21190f; color: #ddd0b7; font-size: 12px; }
 .workout-title-band { min-height: 132px; padding: 26px 19px 18px; background: linear-gradient(90deg, rgba(8,7,5,.63), rgba(8,7,5,.12)); border-bottom: 1px solid rgba(239,190,86,.3); text-shadow: 0 2px 14px rgba(0,0,0,.85); }
 .workout-title-band > span { color: var(--gold); font-size: 8px; letter-spacing: .2em; font-weight: 900; }
 .workout-title-band h2 { margin: 6px 0 4px; font: 800 25px Cinzel; }

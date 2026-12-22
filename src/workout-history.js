@@ -18,6 +18,69 @@ export function bestSet(sets) {
   }, undefined);
 }
 
+function parseBestSet(summary) {
+  const match = summary?.match(/^([\d.,]+)\s*kg\s*[×x]\s*(\d+)$/i);
+  return match ? { kg: match[1], reps: match[2] } : null;
+}
+
+export function workoutEditDraft(item) {
+  const summaryOnly = !item.exerciseData;
+  const exercises = summaryOnly
+    ? (item.exercises ?? []).flatMap(([, name, summary], index) => {
+      const set = parseBestSet(summary);
+      return set ? [{ id: `summary-${index}`, summaryIndex: index, name, sets: [set] }] : [];
+    })
+    : item.exerciseData;
+  return {
+    historyId: item.id,
+    name: item.name,
+    god: 'WORKOUT HISTORY',
+    quote: [item.day, item.date, item.duration].filter(Boolean).join(' · '),
+    summaryOnly,
+    exercises: exercises.map((exercise, exerciseIndex) => ({
+      ...exercise,
+      id: exercise.id ?? `recorded-${exerciseIndex}`,
+      sets: exercise.sets.map((set, index) => ({
+        ...set, id: `recorded-${exerciseIndex}-${index}`, position: set.position ?? index,
+        kg: String(set.kg ?? ''), reps: String(set.reps ?? ''), type: set.type ?? 'W', done: false,
+      })),
+    })),
+  };
+}
+
+export function canSaveWorkoutEdit(draft) {
+  const sets = draft.exercises.flatMap((exercise) => exercise.sets);
+  return sets.length > 0 && sets.every(hasSetResult);
+}
+
+export function applyWorkoutEdit(item, draft) {
+  if (!canSaveWorkoutEdit(draft)) return item;
+  if (draft.summaryOnly) {
+    const edited = new Map(draft.exercises.map((exercise) => [exercise.summaryIndex, exercise.sets[0]]));
+    return { ...item, exercises: item.exercises.map(([count, name, summary], index) => {
+      const set = edited.get(index);
+      return [count, name, set ? `${set.kg} kg × ${set.reps}` : summary];
+    }) };
+  }
+
+  const exerciseData = item.exerciseData.map((exercise, index) => ({
+    ...exercise,
+    sets: exercise.sets.map((set, setIndex) => {
+      const { kg, reps, rir, type } = draft.exercises[index].sets[setIndex];
+      return { ...set, kg, reps, rir, type };
+    }),
+  }));
+  const sets = exerciseData.flatMap((exercise) => exercise.sets);
+  const volume = sets.reduce((sum, set) => sum + parseMetric(set.kg) * parseMetric(set.reps), 0);
+  return {
+    ...item, exerciseData, volume: `${Math.round(volume).toLocaleString()} kg`,
+    exercises: exerciseData.map((exercise) => {
+      const best = bestSet(exercise.sets);
+      return [`${exercise.sets.length}×`, exercise.name, best ? `${best.kg} kg × ${best.reps}` : '—'];
+    }),
+  };
+}
+
 function workoutTime(workout) {
   const timestamp = Date.parse(workout.completedAt);
   if (Number.isFinite(timestamp)) return timestamp;
@@ -31,8 +94,8 @@ export function indexWorkoutHistory(history, demoIds = new Set()) {
   for (const workout of history) {
     if (demoIds.has(workout.id)) continue;
     const exercises = workout.exerciseData ?? (workout.exercises ?? []).flatMap(([, name, summary]) => {
-      const match = summary.match(/^([\d.,]+)\s*kg\s*[×x]\s*(\d+)$/i);
-      return match ? [{ name, sets: [{ kg: match[1], reps: match[2] }], summaryOnly: true }] : [];
+      const set = parseBestSet(summary);
+      return set ? [{ name, sets: [set], summaryOnly: true }] : [];
     });
     for (const exercise of exercises) {
       const sets = exercise.sets.map((set, index) => ({ ...set, position: set.position ?? index }))

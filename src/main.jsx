@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, Dumbbell,
+  ArrowLeft, CalendarDays, Check, Clock3, Dumbbell,
   History, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
 import { seedHistory, templates } from './data';
 import { olympusAudio } from './audio';
-import { bestSet, hasSetResult, indexWorkoutHistory, liftKey, parseMetric, setsForExercise, withPrevious } from './workout-history';
+import { applyWorkoutEdit, bestSet, canSaveWorkoutEdit, hasSetResult, indexWorkoutHistory, liftKey, parseMetric,
+  setsForExercise, withPrevious, workoutEditDraft } from './workout-history';
 import { ExerciseAnalytics } from './exercise-analytics';
 import './styles.css';
 
@@ -166,8 +167,14 @@ function App() {
     catch { return seedHistory; }
   });
   const historyIndex = useMemo(() => indexWorkoutHistory(history, demoHistoryIds), [history]);
+  const historyEditId = active?.historyId;
+  const previousWorkouts = useMemo(() => {
+    if (!historyEditId) return historyIndex;
+    const position = history.findIndex((item) => item.id === historyEditId);
+    return indexWorkoutHistory(position < 0 ? [] : history.slice(position + 1), demoHistoryIds);
+  }, [history, historyEditId, historyIndex]);
 
-  const workoutRunning = Boolean(active) && !editingTemplate;
+  const workoutRunning = Boolean(active) && !editingTemplate && !historyEditId;
   useEffect(() => {
     if (!workoutRunning) return;
     const id = setInterval(() => setElapsed((x) => x + 1), 1000);
@@ -222,6 +229,24 @@ function App() {
     flash('Template saved');
   };
 
+  const saveHistoryEdit = () => {
+    if (!historyEditId || !canSaveWorkoutEdit(active)) return;
+    setHistory((items) => items.map((item) => {
+      if (item.id !== historyEditId) return item;
+      const updated = applyWorkoutEdit(item, active);
+      if (!updated.exerciseData) return updated;
+      const prs = updated.exerciseData.reduce((total, exercise) => {
+        const lift = previousWorkouts.get(liftKey(exercise));
+        return total + exercise.sets.filter((set, index) =>
+          createSetAchievement(withPrevious(set, lift?.previous.get(set.position ?? index)), exercise.name)?.isPR
+        ).length;
+      }, 0);
+      return { ...updated, prs: Math.min(9, prs) };
+    }));
+    setActive(null);
+    setSheet(null);
+  };
+
   const toggleSound = () => setSoundMuted((current) => {
     const next = !current;
     olympusAudio.setMuted(next);
@@ -247,7 +272,6 @@ function App() {
         setPrCelebration({ ...achievement, id: Date.now() });
         navigator.vibrate?.(achievement.isPR ? [70, 45, 130] : [60, 35, 80]);
       }
-      flash('Set conquered · Rest timer started');
     }
   };
 
@@ -341,18 +365,20 @@ function App() {
         <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
-              workout={active} editing={editingTemplate} historyIndex={historyIndex} programTemplates={availableTemplates} elapsed={elapsed} setRest={setRest}
-              onBack={() => setSheet(editingTemplate ? 'discard-template' : 'discard')}
-              onFinish={editingTemplate ? finishTemplateEdit : requestFinish}
+              workout={active} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
+              programTemplates={availableTemplates} elapsed={elapsed} setRest={setRest}
+              onBack={() => setSheet(historyEditId ? 'discard-history' : editingTemplate ? 'discard-template' : 'discard')}
+              onFinish={historyEditId ? saveHistoryEdit : editingTemplate ? finishTemplateEdit : requestFinish}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet} saveNote={saveExerciseNote}
               setActive={setActive} soundMuted={soundMuted} onToggleSound={toggleSound}
             />
           ) : tab === 'workout' ? (
             <StartScreen templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })}
-              flash={flash} soundMuted={soundMuted} onToggleSound={toggleSound} />
+              soundMuted={soundMuted} onToggleSound={toggleSound} />
           ) : tab === 'history' ? (
-            <HistoryScreen items={history} templates={availableTemplates} startWorkout={startWorkout} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <HistoryScreen items={history} templates={availableTemplates} startWorkout={startWorkout}
+              editWorkout={(item) => setActive(workoutEditDraft(item))} soundMuted={soundMuted} onToggleSound={toggleSound} />
           ) : (
             <StrengthScreen templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
               historyIndex={historyIndex} soundMuted={soundMuted} onToggleSound={toggleSound} />
@@ -369,6 +395,8 @@ function App() {
       {sheet === 'discard' && <ConfirmSheet danger title="Leave this workout?" body="The current workout will be discarded. Your legend deserves a finished chapter." primary="Discard workout" onPrimary={() => { setActive(null); setRest(null); setSheet(null); }} onClose={() => setSheet(null)} />}
       {sheet === 'discard-template' && <ConfirmSheet danger title="Discard template edits?" primary="Discard changes" cancel="Keep editing"
         onPrimary={() => { setActive(null); setEditingTemplate(false); setSheet(null); }} onClose={() => setSheet(null)} />}
+      {sheet === 'discard-history' && <ConfirmSheet danger title="Discard workout edits?" primary="Discard changes" cancel="Keep editing"
+        onPrimary={() => { setActive(null); setSheet(null); }} onClose={() => setSheet(null)} />}
       {templateAction?.type === 'menu' && <OptionsSheet title={templateAction.template.name} onClose={() => setTemplateAction(null)} options={[
         { label: 'Edit Template', onClick: () => { editTemplate(templateAction.template); setTemplateAction(null); } },
         { label: 'Rename', onClick: () => setTemplateAction({ ...templateAction, type: 'rename' }) },
@@ -388,10 +416,10 @@ function App() {
   );
 }
 
-function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, flash, soundMuted, onToggleSound }) {
+function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, soundMuted, onToggleSound }) {
   const [expanded, setExpanded] = useState(null);
   return <div className="screen start-screen">
-    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button" onClick={() => flash('Exercise search arrives in the next phase')}><Search size={20} /></button></div></header>
+    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /></div></header>
     <section className="hero-panel" aria-label="Gods of Olympus" />
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => editTemplate()}><Plus size={15} /> New</button></div>
@@ -425,6 +453,8 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
 
 function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elapsed, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
+  const editingHistory = Boolean(workout.historyId);
+  const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
   const selectedExercise = workout.exercises.find((exercise) => exercise.id === action?.id);
   const closeAction = () => setAction(null);
   const done = workout.exercises.flatMap((e) => e.sets).filter((s) => s.done).length;
@@ -457,34 +487,37 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
     <header className="workout-header">
       <div className="workout-header-actions"><button className="icon-button" aria-label="Back" onClick={onBack}><ArrowLeft size={21} /></button>
         {!editing && <SoundToggle muted={soundMuted} onToggle={onToggleSound} />}</div>
-      <div className="live-time">{editing ? 'EDIT TEMPLATE' : <><span className="live-dot" />{formatElapsed(elapsed)}<small>{done}/{total} sets</small></>}</div>
-      <button className="finish-button" onClick={onFinish}>{editing ? 'SAVE' : 'FINISH'}</button>
+      <div className="live-time">{editing ? (editingHistory ? 'EDIT WORKOUT' : 'EDIT TEMPLATE') : <><span className="live-dot" />{formatElapsed(elapsed)}<small>{done}/{total} sets</small></>}</div>
+      <button className="finish-button" disabled={invalidHistoryEdit} onClick={onFinish}>{editing ? 'SAVE' : 'FINISH'}</button>
     </header>
     <section className="workout-title-band"><span>{workout.god}</span><h2>{workout.name}</h2>{workout.quote && <p>{workout.quote}</p>}</section>
     <div className="exercise-list">
+      {workout.summaryOnly && <p className="history-edit-hint">This older entry only saved the best set for each exercise. You can correct those sets.</p>}
+      {invalidHistoryEdit && <p className="history-edit-hint" role="status">Enter a weight of 0 kg or more and at least one rep for every set.</p>}
       {workout.exercises.length === 0 && <div className="empty-state"><span>Ω</span><h3>Your odyssey is empty</h3><p>Add the first exercise and begin the ascent.</p></div>}
       {workout.exercises.map((exercise, exerciseIndex) => (
         <article className="exercise-card" key={exercise.id}>
           <div className="exercise-heading">
             <div className="exercise-index">{String(exerciseIndex + 1).padStart(2, '0')}</div>
             <div><span>EXERCISE</span><h3>{exercise.name}</h3></div>
-            <div className="exercise-actions"><button aria-label={`Options for ${exercise.name}`} onClick={() => setAction({ type: 'menu', id: exercise.id })}><MoreHorizontal size={18} /></button></div>
+            {!editingHistory && <div className="exercise-actions"><button aria-label={`Options for ${exercise.name}`} onClick={() => setAction({ type: 'menu', id: exercise.id })}><MoreHorizontal size={18} /></button></div>}
           </div>
           {exercise.note && <button className="exercise-note" onClick={() => setAction({ type: 'note', id: exercise.id })}>
             <Zap size={14} /><span>{exercise.note}</span>
           </button>}
           <div className="set-table">
-            <div className="set-row set-labels"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span aria-hidden="true" /></div>
+            <div className="set-row set-labels"><span>SET</span><span>{workout.summaryOnly ? '' : 'PREVIOUS'}</span><span>KG</span><span>REPS</span><span aria-hidden="true" /></div>
             {exercise.sets.map((set, setIndex) => <SetRow key={set.id}
-              set={withPrevious(set, historyIndex.get(liftKey(exercise))?.previous.get(setIndex))}
-              setIndex={setIndex} exercise={exercise} editing={editing}
+              set={withPrevious(set, historyIndex.get(liftKey(exercise))?.previous.get(set.position ?? setIndex))}
+              setIndex={set.position ?? setIndex} exercise={exercise} editing={editing}
+              editingHistory={editingHistory} summaryOnly={workout.summaryOnly}
               updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
           </div>
-          <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET {!editing && <span>({formatTimer(exercise.rest)})</span>}</button>
-            {!editing && <button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button>}</div>
+          {!editingHistory && <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET {!editing && <span>({formatTimer(exercise.rest)})</span>}</button>
+            {!editing && <button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button>}</div>}
         </article>
       ))}
-      <button className="add-exercise-button" onClick={() => setAction({ type: 'add' })}><Plus size={18} /> ADD EXERCISE</button>
+      {!editingHistory && <button className="add-exercise-button" onClick={() => setAction({ type: 'add' })}><Plus size={18} /> ADD EXERCISE</button>}
       <button className="cancel-workout" onClick={onBack}><X size={14} /> {editing ? 'Cancel editing' : 'Cancel workout'}</button>
       <div className="workout-end-mark">Ψ</div>
     </div>
@@ -505,7 +538,7 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
   </div>;
 }
 
-function SetRow({ set, setIndex, exercise, editing, updateSet, completeSet, removeSet }) {
+function SetRow({ set, setIndex, exercise, editing, editingHistory, summaryOnly, updateSet, completeSet, removeSet }) {
   const [menu, setMenu] = useState(false);
   const rir = Number(set.rir) || 0;
   const weight = parseMetric(set.kg) || 0;
@@ -513,17 +546,17 @@ function SetRow({ set, setIndex, exercise, editing, updateSet, completeSet, remo
   return <div className={`set-entry ${set.done ? 'completed' : ''}`}>
     <div className="set-entry-content">
       <div className="set-row">
-        <button className="set-number" onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
-        <span className="previous"><span>{set.previous}</span><small>RIR: {set.previousRir ?? '—'}</small></span>
+        <button className="set-number" disabled={summaryOnly} onClick={() => setMenu(!menu)}>{set.type === 'W' ? setIndex + 1 : set.type}</button>
+        <span className="previous">{!summaryOnly && <><span>{set.previous}</span><small>RIR: {set.previousRir ?? '—'}</small></>}</span>
         <div className="stepper-control kg-stepper"><button aria-label="Decrease weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(Math.max(0, roundLoad(weight - 2.5))))}>−</button><input inputMode="decimal" aria-label="Weight in kilograms" value={set.kg} onChange={(e) => updateSet(exercise.id, set.id, 'kg', e.target.value)} /><button aria-label="Increase weight" onClick={() => updateSet(exercise.id, set.id, 'kg', String(roundLoad(weight + 2.5)))}>+</button></div>
         <div className="stepper-control"><button aria-label="Decrease repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(Math.max(0, reps - 1)))}>−</button><input inputMode="numeric" aria-label="Repetitions" value={set.reps} onChange={(e) => updateSet(exercise.id, set.id, 'reps', e.target.value)} /><button aria-label="Increase repetitions" onClick={() => updateSet(exercise.id, set.id, 'reps', String(reps + 1))}>+</button></div>
-        <button className="set-delete" aria-label={`Delete set ${setIndex + 1}`} title="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={12} /></button>
+        {!editingHistory && <button className="set-delete" aria-label={`Delete set ${setIndex + 1}`} title="Delete set" onClick={() => removeSet(exercise.id, set.id)}><X size={12} /></button>}
         {menu && <div className="set-menu"><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'W'); setMenu(false); }}>Working</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'WU'); setMenu(false); }}>Warm-up</button><button onClick={() => { updateSet(exercise.id, set.id, 'type', 'D'); setMenu(false); }}>Drop set</button></div>}
       </div>
-      <div className="set-actions-row">
-        <div className="rir-inline"><span>RIR</span><div className="stepper-control"><button aria-label="Decrease reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.max(0, rir - 1))}>−</button><strong>{rir}</strong><button aria-label="Increase reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.min(10, rir + 1))}>+</button></div></div>
+      {!summaryOnly && <div className="set-actions-row">
+        <div className="rir-inline"><span>RIR</span><div className="stepper-control"><button aria-label="Decrease reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.max(0, rir - 1))}>−</button><strong>{editingHistory ? (set.rir ?? '—') : rir}</strong><button aria-label="Increase reps in reserve" onClick={() => updateSet(exercise.id, set.id, 'rir', Math.min(10, rir + 1))}>+</button></div></div>
         {!editing && <button className="conquer-set" onClick={() => completeSet(exercise, set)}><Check size={16} />{set.done ? 'SET CONQUERED' : 'CLAIM THE SET'}</button>}
-      </div>
+      </div>}
     </div>
   </div>;
 }
@@ -567,8 +600,10 @@ function PRCelebration({ achievement, onClose }) {
   </div>;
 }
 
-function HistoryScreen({ items, templates, startWorkout, soundMuted, onToggleSound }) {
+function HistoryScreen({ items, templates, startWorkout, editWorkout, soundMuted, onToggleSound }) {
   const [open, setOpen] = useState(null);
+  const [optionsFor, setOptionsFor] = useState(null);
+  const toggleWorkout = (item) => setOpen(open === item.id ? null : item.id);
   return <div className="screen history-screen">
     <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button"><CalendarDays size={20} /></button></div></header>
     <section className="history-hero"><span className="eyebrow">The chronicles</span><h2>HISTORY</h2><p>Proof that legends are built, not born.</p><div className="history-summary"><span><b>{items.length}</b> rituals</span><i /><span><b>{items.reduce((a, i) => a + i.prs, 0)}</b> victories</span></div></section>
@@ -578,18 +613,25 @@ function HistoryScreen({ items, templates, startWorkout, soundMuted, onToggleSou
       {items.map((item) => {
         const template = templates.find((entry) => entry.id === item.templateId || entry.name === item.name);
         return <HistoryCard key={item.id} item={item} open={open === item.id}
-          onToggle={() => setOpen(open === item.id ? null : item.id)}
+          onToggle={() => toggleWorkout(item)} onOptions={() => setOptionsFor(item)}
           onRepeat={template ? () => startWorkout(template) : undefined} />;
       })}
       <div className="bottom-space" />
     </section>
+    {optionsFor && <OptionsSheet title={optionsFor.name} onClose={() => setOptionsFor(null)} options={[
+      { label: 'Edit Workout', disabled: !workoutEditDraft(optionsFor).exercises.some((exercise) => exercise.sets.length),
+        onClick: () => { editWorkout(optionsFor); setOptionsFor(null); } },
+      { label: open === optionsFor.id ? 'Hide workout details' : 'View workout details',
+        onClick: () => { toggleWorkout(optionsFor); setOptionsFor(null); } },
+    ]} />}
   </div>;
 }
 
-function HistoryCard({ item, open, onToggle, onRepeat }) {
+function HistoryCard({ item, open, onToggle, onOptions, onRepeat }) {
   return <article className={`history-card ${open ? 'open' : ''}`}>
     <div className="history-card-art" />
-    <div className="history-head"><div><span>{item.day} · {item.date}</span><h3>{item.name}</h3></div><button onClick={onToggle}>{open ? <ChevronDown size={18} /> : <MoreHorizontal size={18} />}</button></div>
+    <div className="history-head"><div><span>{item.day} · {item.date}</span><h3>{item.name}</h3></div><button
+      aria-label={`Workout options for ${item.name}`} onClick={onOptions}><MoreHorizontal size={18} /></button></div>
     <div className="history-stats"><span><Clock3 size={15} /><b>{item.duration}</b><small>Duration</small></span><span><Dumbbell size={15} /><b>{item.volume}</b><small>Volume</small></span><span><Trophy size={15} /><b>{item.prs}</b><small>PRs</small></span></div>
     <div className="history-table"><div className="history-table-head"><span>EXERCISE</span><span>BEST SET</span></div>{item.exercises.slice(0, open ? 99 : 4).map((ex, i) => <div className="history-line" key={`${ex[1]}-${i}`}><span><b>{ex[0]}</b> {ex[1]}</span><span>{ex[2]}</span></div>)}</div>
     {open && item.exerciseData?.length > 0 && <div className="history-set-details">
@@ -725,8 +767,8 @@ function WorkflowSheet({ title, onClose, children, className = '' }) {
 function OptionsSheet({ title, options, onClose }) {
   return <WorkflowSheet title={title} onClose={onClose}>
     <div className="workflow-options">
-      {options.map(({ label, danger, onClick }, index) => <button key={label} className={danger ? 'danger' : undefined}
-        autoFocus={index === 0} onClick={onClick}>{label}</button>)}
+      {options.map(({ label, danger, disabled, onClick }, index) => <button key={label} className={danger ? 'danger' : undefined}
+        disabled={disabled} autoFocus={index === 0 && !disabled} onClick={onClick}>{label}</button>)}
     </div>
   </WorkflowSheet>;
 }
