@@ -18,6 +18,7 @@ test('profile, remembered session, calendar filters, imported exercise analytics
   const indexedDB = new IDBFactory();
   let user = { id: 'tester', email: 'test@example.test', user_metadata: {} };
   let logins = 0;
+  let draft = null;
   const requests = [];
   async function mockApi(request, options) {
     const path = new URL(request.url ?? request).pathname;
@@ -32,7 +33,7 @@ test('profile, remembered session, calendar filters, imported exercise analytics
     }
     if (path.endsWith('/logout')) return new Response(null, { status: 204 });
     if (path.endsWith('/load_tracker')) return Response.json({
-      revision: 1, templates: [], goals: [], draft: null, history: ['2026-12-17 17:30:00', '2025-02-14 13:20:11', '2025-02-14 12:30:41'].map(sourceDate => ({
+      revision: 1, templates: [], goals: [], draft, history: ['2026-12-17 17:30:00', '2025-02-14 13:20:11', '2025-02-14 12:30:41'].map(sourceDate => ({
         id: 'strong-' + sourceDate, name: 'Test', sourceDate, completedAt: sourceDate.replace(' ', 'T') + 'Z',
         prs: 0, exercises: [['1×', 'Test lift', '92.5 kg × 4']],
         exerciseData: [{ id: 'test', name: 'Test lift', sets: [{ kg: '92.5', reps: '4', rir: null, restSeconds: 180 }] }],
@@ -42,12 +43,13 @@ test('profile, remembered session, calendar filters, imported exercise analytics
   }
 
   let page;
-  function openPage() {
+  function openPage(clock) {
     page?.close();
     page = new JSDOM('<div id="root"></div>', {
       url: 'https://example.test/', runScripts: 'outside-only',
     }).window;
     Object.assign(page, { indexedDB, fetch: mockApi, Request, Response, Headers, TextEncoder, TextDecoder });
+    if (clock) page.Date.now = clock;
     page.eval(app);
   }
   t.after(() => page?.close());
@@ -103,6 +105,39 @@ test('profile, remembered session, calendar filters, imported exercise analytics
     }
   }
   assert.equal(page.localStorage.length, 0);
+  await t.test('rest uses the saved deadline across screen locks and page restoration', async () => {
+    let time = Date.now();
+    draft = {
+      active: { startedAt: time, name: 'Test', exercises: [] },
+      editingTemplate: false, rest: { total: 180, endsAt: time + 180000, exercise: 'Test lift' },
+    };
+    openPage(() => time);
+    const timer = await waitFor('[role=timer]');
+    assert.equal(timer.textContent, '3:00');
+    function visibility(value) {
+      Object.defineProperty(page.document, 'visibilityState', { configurable: true, value });
+      page.document.dispatchEvent(new page.Event('visibilitychange'));
+    }
+    visibility('hidden');
+    time += 75000;
+    visibility('visible');
+    await delay(30);
+    assert.equal(timer.textContent, '1:45');
+    assert.match(find('.live-time').textContent, /01:15/);
+    time += 30000;
+    page.dispatchEvent(new page.Event('pageshow'));
+    await delay(30);
+    assert.equal(timer.textContent, '1:15');
+    visibility('hidden');
+    time += 90000;
+    visibility('visible');
+    await delay(30);
+    assert.equal(timer.textContent, '0:00');
+    assert.equal(find('.rest-dock [role=status]').textContent, 'REST COMPLETE');
+    openPage(() => time);
+    assert.equal((await waitFor('[role=timer]')).textContent, '0:00');
+    draft = null;
+  });
   openPage();
   assert.equal((await waitFor('.profile-button')).textContent, 'Atlas');
   assert.equal(logins, 1);

@@ -218,10 +218,29 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
 
   const elapsed = active?.startedAt ? Math.max(0, Math.floor((now - active.startedAt) / 1000)) : 0;
   useEffect(() => {
-    if (!active?.startedAt) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [active?.startedAt]);
+    if (!active?.startedAt && !rest?.endsAt) return;
+    // Mobile browsers can freeze timers while locked. Re-read the wall clock
+    // on wake instead of waiting for the suspended interval to fire.
+    let interval;
+    const tick = () => setNow(Date.now());
+    function syncClock() {
+      clearInterval(interval);
+      tick();
+      if (document.visibilityState !== 'hidden') interval = setInterval(tick, 1000);
+    }
+    syncClock();
+    document.addEventListener('visibilitychange', syncClock);
+    document.addEventListener('resume', syncClock);
+    window.addEventListener('pageshow', syncClock);
+    window.addEventListener('focus', syncClock);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncClock);
+      document.removeEventListener('resume', syncClock);
+      window.removeEventListener('pageshow', syncClock);
+      window.removeEventListener('focus', syncClock);
+    };
+  }, [active?.startedAt, rest?.endsAt]);
   useEffect(() => { olympusAudio.setMuted(soundMuted); }, [soundMuted]);
 
   // Store deadlines once. Ticking clocks never trigger database writes.
@@ -232,8 +251,9 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   }), [programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
   const { status, retry, revision } = useCloudSave(initial, snapshot, reload);
   const startRest = exercise => {
-    setNow(Date.now());
-    setRest({ total: exercise.rest, endsAt: Date.now() + exercise.rest * 1000, exercise: exercise.name });
+    const time = Date.now();
+    setNow(time);
+    setRest({ total: exercise.rest, endsAt: time + exercise.rest * 1000, exercise: exercise.name });
   };
 
   const availableTemplates = programTemplates;
@@ -634,8 +654,8 @@ function RestDock({ rest, now, setRest }) {
   return <div className="rest-dock">
     <div className="rest-progress" style={{ width: `${progress}%` }} />
     <button onClick={() => setRest(null)}><X size={18} /></button>
-    <div><span>RESTING AFTER</span><p>{rest.exercise}</p></div>
-    <strong>{formatTimer(remaining)}</strong>
+    <div><span role="status">{remaining ? 'RESTING AFTER' : 'REST COMPLETE'}</span><p>{rest.exercise}</p></div>
+    <strong role="timer">{formatTimer(remaining)}</strong>
     <button className="rest-adjust" onClick={() => adjust(-30)}>−30</button>
     <button className="rest-adjust" onClick={() => adjust(30)}>+30</button>
   </div>;
