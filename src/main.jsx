@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { seedHistory, templates } from './data';
 import { olympusAudio } from './audio';
-import { bestSet, hasSetResult, indexWorkoutHistory, liftKey, parseMetric, withPrevious } from './workout-history';
+import { bestSet, hasSetResult, indexWorkoutHistory, liftKey, parseMetric, setsForExercise, withPrevious } from './workout-history';
+import { ExerciseAnalytics } from './exercise-analytics';
 import './styles.css';
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
@@ -279,6 +280,7 @@ function App() {
   };
 
   const finishWorkout = (updateStructure = false) => {
+    const completedAt = new Date();
     const allSets = active.exercises.flatMap((exercise) => exercise.sets.map((set, position) =>
       withPrevious(set, historyIndex.get(liftKey(exercise))?.previous.get(position))));
     const doneSets = allSets.filter((set) => set.done);
@@ -292,9 +294,10 @@ function App() {
       return { id: exercise.id, name: exercise.name, sets };
     }).filter((exercise) => exercise.sets.length);
     const item = {
-      id: `h-${Date.now()}`, name: active.name, templateId: active._templateSnapshot?.id,
-      date: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(new Date()),
-      day: new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date()),
+      id: `h-${completedAt.getTime()}`, name: active.name, templateId: active._templateSnapshot?.id,
+      completedAt: completedAt.toISOString(),
+      date: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(completedAt),
+      day: new Intl.DateTimeFormat('en', { weekday: 'long' }).format(completedAt),
       duration: elapsed < 3600 ? `${Math.max(1, Math.round(elapsed / 60))}m` : `${Math.floor(elapsed / 3600)}h ${Math.round((elapsed % 3600) / 60)}m`,
       volume: `${Math.round(volume).toLocaleString()} kg`,
       prs: Math.min(9, recordedSets.filter((set) => createSetAchievement(set, '')?.isPR).length),
@@ -338,7 +341,7 @@ function App() {
         <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
-              workout={active} editing={editingTemplate} historyIndex={historyIndex} elapsed={elapsed} setRest={setRest}
+              workout={active} editing={editingTemplate} historyIndex={historyIndex} programTemplates={availableTemplates} elapsed={elapsed} setRest={setRest}
               onBack={() => setSheet(editingTemplate ? 'discard-template' : 'discard')}
               onFinish={editingTemplate ? finishTemplateEdit : requestFinish}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet} saveNote={saveExerciseNote}
@@ -420,7 +423,7 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
   </article>;
 }
 
-function WorkoutScreen({ workout, editing, historyIndex, elapsed, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
+function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elapsed, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const selectedExercise = workout.exercises.find((exercise) => exercise.id === action?.id);
   const closeAction = () => setAction(null);
@@ -428,13 +431,14 @@ function WorkoutScreen({ workout, editing, historyIndex, elapsed, setRest, onBac
   const total = workout.exercises.flatMap((e) => e.sets).length;
 
   const pickExercise = (entry) => {
-    const count = selectedExercise?.sets.length || 1;
-    const previous = historyIndex.get(liftKey(entry))?.previous;
-    const sets = Array.from({ length: count }, (_, position) => {
-      const result = editing ? null : previous?.get(position);
-      return { ...emptySet(), kg: result?.kg ?? '', reps: result?.reps ?? '' };
-    });
-    const exercise = { id: makeId(), name: entry.name, note: '', rest: entry.rest, sets };
+    const key = liftKey(entry);
+    const programExercise = programTemplates.flatMap((template) => template.exercises)
+      .find((exercise) => liftKey(exercise) === key) ?? entry;
+    const plan = setsForExercise(programExercise, historyIndex.get(key));
+    const sets = (plan.length ? plan : [undefined]).map((set) => ({
+      ...emptySet(), kg: set?.kg ?? '', reps: set?.reps ?? '', type: set?.type ?? 'W', rir: set?.rir ?? 0,
+    }));
+    const exercise = { id: makeId(), name: entry.name, note: programExercise.note, rest: programExercise.rest, sets };
     setActive((current) => ({
       ...current,
       exercises: selectedExercise
@@ -603,6 +607,8 @@ function HistoryCard({ item, open, onToggle, onRepeat }) {
 
 function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, onToggleSound }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('upper');
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [analysisExercise, setAnalysisExercise] = useState(null);
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || templates[0];
 
   const makeGoal = (exercise) => {
@@ -638,6 +644,9 @@ function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, 
       <div className="strength-rule"><span>5</span><i />6<i />7<i />8<i className="load-jump" /><span>+ LOAD</span></div>
     </section>
     <section className="strength-content">
+      <button className="all-exercises-card" onClick={() => setLibraryOpen(true)}>
+        <TrendingUp size={22} /><span><strong>All Exercises</strong><small>History and progress for every lift</small></span><Search size={18} />
+      </button>
       <div className="program-selector-label"><span>CHOOSE YOUR SPLIT</span><p>Every lift. One path to ascension.</p></div>
       <div className="program-selector">
         {templates.map((template) => <button key={template.id} className={selectedTemplateId === template.id ? 'active' : ''} onClick={() => setSelectedTemplateId(template.id)}>
@@ -651,6 +660,12 @@ function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, 
       </div>
       <div className="bottom-space" />
     </section>
+    {libraryOpen && !analysisExercise && <ExercisePicker analytics onPick={setAnalysisExercise} onClose={() => setLibraryOpen(false)} />}
+    {analysisExercise && <WorkflowSheet className="exercise-analysis-sheet" title={analysisExercise.name}
+      onClose={() => { setAnalysisExercise(null); setLibraryOpen(false); }}>
+      <ExerciseAnalytics sessions={historyIndex.get(liftKey(analysisExercise))?.sessions ?? []}
+        onBack={() => setAnalysisExercise(null)} />
+    </WorkflowSheet>}
   </div>;
 }
 
@@ -741,18 +756,19 @@ function StickyNoteSheet({ exercise, onSave, onClose }) {
   </WorkflowSheet>;
 }
 
-function ExercisePicker({ usedLifts, replacing, onPick, onClose }) {
+function ExercisePicker({ usedLifts, replacing, analytics = false, onPick, onClose }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const terms = query.toLowerCase().trim().split(/\s+/);
   const results = exerciseLibrary.filter((exercise) => terms.every((term) => liftKey(exercise).includes(term)));
-  return <WorkflowSheet className="exercise-picker" title={replacing ? 'Replace exercise' : 'Add exercise'} onClose={onClose}>
+  const title = replacing ? 'Replace exercise' : 'Add exercise';
+  return <WorkflowSheet className="exercise-picker" title={analytics ? 'All Exercises' : title} onClose={onClose}>
     {replacing && <p>{replacing.name}{replacing.sets.some((set) => set.done) && ' · Replacing will remove its logged sets.'}</p>}
     <label className="exercise-search"><Search size={16} /><input type="search" aria-label="Search exercises"
       placeholder="Search exercises" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <div className="exercise-picker-list">
       {results.map((exercise) => {
-        const used = usedLifts.has(liftKey(exercise));
+        const used = usedLifts?.has(liftKey(exercise));
         return <button key={exercise.id} aria-pressed={selected === exercise} disabled={used}
           onClick={() => setSelected(exercise)}>
           <Dumbbell size={17} /><span>{exercise.name}</span>
@@ -762,7 +778,7 @@ function ExercisePicker({ usedLifts, replacing, onPick, onClose }) {
       {!results.length && <p>No matching exercises</p>}
     </div>
     <button className="sheet-primary" disabled={!selected} onClick={() => onPick(selected)}>
-      {replacing ? 'Replace exercise' : 'Add exercise'}
+      {analytics ? 'View progress' : title}
     </button>
   </WorkflowSheet>;
 }
