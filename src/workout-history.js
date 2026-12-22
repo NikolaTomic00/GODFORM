@@ -42,6 +42,7 @@ export function workoutEditDraft(item) {
       id: exercise.id ?? `recorded-${exerciseIndex}`,
       sets: exercise.sets.map((set, index) => ({
         ...set, id: `recorded-${exerciseIndex}-${index}`, position: set.position ?? index,
+        importedZero: item.source === 'Strong' && parseMetric(set.reps) === 0,
         kg: String(set.kg ?? ''), reps: String(set.reps ?? ''), type: set.type ?? 'W', done: false,
       })),
     })),
@@ -50,7 +51,8 @@ export function workoutEditDraft(item) {
 
 export function canSaveWorkoutEdit(draft) {
   const sets = draft.exercises.flatMap((exercise) => exercise.sets);
-  return sets.length > 0 && sets.every(hasSetResult);
+  return sets.length > 0 && sets.every(set => hasSetResult(set)
+    || (set.importedZero && parseMetric(set.reps) === 0 && hasSetResult({ ...set, reps: 1 })));
 }
 
 export function applyWorkoutEdit(item, draft) {
@@ -98,8 +100,8 @@ export function indexWorkoutHistory(history, demoIds = new Set()) {
       return set ? [{ name, sets: [set], summaryOnly: true }] : [];
     });
     for (const exercise of exercises) {
-      const sets = exercise.sets.map((set, index) => ({ ...set, position: set.position ?? index }))
-        .filter(hasSetResult);
+      const recorded = exercise.sets.map((set, index) => ({ ...set, position: set.position ?? index }));
+      const sets = recorded.filter(hasSetResult);
       const best = bestSet(sets);
       if (!best) continue;
       const key = liftKey(exercise);
@@ -107,6 +109,7 @@ export function indexWorkoutHistory(history, demoIds = new Set()) {
       const session = {
         id: `${workout.id}-${exercise.id ?? key}`, name: workout.name, label: workout.date,
         timestamp: workoutTime(workout), sets, best, summaryOnly: Boolean(exercise.summaryOnly),
+        recorded, note: exercise.note, sourceName: exercise.sourceName,
         volume: exercise.summaryOnly ? null : sets.reduce((sum, set) => sum + parseMetric(set.kg) * parseMetric(set.reps), 0),
         reps: exercise.summaryOnly ? null : sets.reduce((sum, set) => sum + parseMetric(set.reps), 0),
       };

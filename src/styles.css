@@ -23,6 +23,18 @@ button, input { font: inherit; }
 button { color: inherit; cursor: pointer; }
 body { overflow-x: hidden; }
 
+.login-page { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: linear-gradient(180deg, #07060455, #080704ee), url('/olympus-path.png') center 28% / cover; }
+.login-page section { width: min(100%, 380px); padding: 32px 26px 20px; background: #100e0af5; border: 1px solid #765325; border-radius: 12px; box-shadow: 0 16px 52px #0009; }
+.login-page .brand-mark { font-size: 17px; color: var(--gold-bright); }
+.login-page h1 { font: 700 26px Cinzel, serif; margin: 32px 0 18px; }
+.login-page .template-name-field span { font-size: 12px; color: #d7c7ae; letter-spacing: .04em; }
+.login-page p { color: #ecd8b2; font-size: 14px; line-height: 1.5; }
+.login-page .sheet-primary { margin-top: 10px; font-size: 12px; }
+.login-page .sheet-cancel { color: var(--gold-bright); font-size: 11px; }
+.save-indicator { position: absolute; z-index: 50; top: 0; left: 50%; transform: translateX(-50%); background: #151008; padding: 4px 10px; color: var(--gold-bright); font-size: 11px; border-radius: 0 0 6px 6px; pointer-events: none; }
+.save-warning { position: fixed; top: env(safe-area-inset-top, 0); left: 50%; transform: translateX(-50%); z-index: 150; width: min(100%, 460px); padding: 14px; background: #411d14; color: #fff0de; display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.save-warning button { border: 1px solid var(--gold); background: #181309; color: var(--gold-bright); border-radius: 5px; padding: 9px 12px; }
+
 .site-shell { min-height: 100vh; position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(circle at 19% 22%, #33220d 0, #0b0906 24%, #060504 52%); }
 .site-shell::before { content: ''; position: fixed; inset: 0; z-index: -2; background: linear-gradient(90deg, rgba(7,6,4,.14), rgba(7,6,4,.96)), url('/olympus-hero.png') 12% 0/auto 100% no-repeat; filter: saturate(.82) contrast(1.08); opacity: .68; }
 .site-shell::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"); opacity: .14; }
@@ -54,6 +66,18 @@ body { overflow-x: hidden; }
 .topbar { height: 66px; padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; position: absolute; z-index: 20; top: 0; left: 0; right: 0; background: linear-gradient(135deg, rgba(18,15,10,.44), rgba(8,7,5,.18)); border-bottom: 1px solid rgba(237,188,82,.2); box-shadow: 0 8px 24px rgba(0,0,0,.16); }
 .icon-button { border: 1px solid var(--line); width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(14,12,8,.7); color: var(--gold-bright); }
 .topbar-actions, .workout-header-actions { display: flex; align-items: center; gap: 7px; }
+.topbar-actions { min-width: 0; margin-left: 8px; }
+.topbar-actions .icon-button, .profile-button svg, .profile-identity svg { flex: none; }
+.profile-button { min-width: 0; max-width: 136px; height: 38px; padding: 0 11px 0 8px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 20px; background: rgba(14,12,8,.76); color: var(--gold-bright); }
+.profile-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ivory); font-size: 12px; font-weight: 700; }
+.profile-button:hover, .profile-button:focus-visible { border-color: var(--gold); }
+.profile-identity { display: flex; align-items: center; gap: 12px; margin: 0 0 20px; text-align: left; color: var(--gold-bright); overflow-wrap: anywhere; }
+.profile-identity small { display: block; margin-top: 4px; color: #baae98; font-size: 12px; }
+.profile-sheet .template-name-field span { font-size: 12px; letter-spacing: .04em; color: #d7c7ae; }
+.profile-sheet .sheet-cancel { display: flex; justify-content: center; align-items: center; gap: 8px; color: #baae98; }
+@media (max-width: 350px) {
+  .topbar .brand-mark.compact { font-size: 11px; letter-spacing: .08em; }
+}
 .sound-toggle { position: relative; overflow: visible; transition: color .2s, border-color .2s, background .2s; }
 .sound-toggle::after { content: ''; position: absolute; inset: 3px; border: 1px solid rgba(255,216,120,.08); border-radius: 50%; }
 .sound-toggle:not(.muted) { border-color: rgba(255,216,120,.48); background: rgba(90,56,13,.48); box-shadow: 0 0 16px rgba(227,173,67,.11); }
@@ -120,7 +144,6 @@ body { overflow-x: hidden; }
 .bottom-nav .workout-nav span svg { transform: rotate(-45deg); }
 
 .strength-screen { background: #0d0c09; }
-.strength-header-icon { width: 36px; height: 36px; border: 1px solid rgba(226,173,67,.3); border-radius: 50%; background: rgba(8,7,4,.42); color: var(--gold-bright); display: grid; place-items: center; }
 .strength-hero { min-height: 278px; padding: 100px 20px 24px; position: relative; overflow: hidden; background: linear-gradient(90deg, rgba(6,5,3,.94) 0%, rgba(6,5,3,.62) 48%, rgba(6,5,3,.08) 100%), url('/titan-chainbreaker.png') 62% center/cover no-repeat; border-bottom: 1px solid rgba(226,173,67,.28); }
 .strength-hero::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(255,211,116,.1); pointer-events: none; }
 .strength-hero > * { position: relative; z-index: 1; }
@@ -332,6 +355,32 @@ body { overflow-x: hidden; }
 .history-summary b { font: 700 18px Cinzel; color: var(--gold-bright); margin-right: 4px; }
 .history-summary i { width: 1px; height: 20px; background: var(--line); }
 .history-content { padding: 15px 12px; }
+.history-tools, .calendar-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.history-tools { margin-bottom: 12px; }
+.history-tools button, .history-calendar button, .calendar-controls select, .load-history, .month-title button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px;
+  border: 1px solid var(--line); border-radius: 5px; background: #1b160e; color: var(--gold-bright);
+  padding: 0 10px; font-size: 12px; font-weight: 700;
+}
+.history-tools button:first-child { flex: 1; }
+.history-tools button:last-child { background: transparent; color: #c8b99d; }
+.history-calendar { margin-bottom: 14px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #16130d; }
+.calendar-controls select { min-width: 0; padding: 0 4px; }
+.calendar-controls select:first-of-type { flex: 1; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 3px; text-align: center; margin: 10px 0; }
+.calendar-days small { padding: 4px 0; color: #baae98; font-size: 11px; }
+.calendar-days button { position: relative; padding: 0; background: #382910; border-color: #745526; font-size: 13px; }
+.calendar-days i { position: absolute; bottom: 0; font-size: 10px; line-height: 10px; font-style: normal; }
+.calendar-days button:disabled { background: none; border-color: transparent; color: #8b8376; cursor: default; font-weight: 400; }
+.calendar-days button[aria-current=date] { border-color: var(--gold); }
+.calendar-days button[aria-pressed=true], .history-tools button[aria-expanded=true] { background: var(--gold-bright); color: #20170a; }
+.calendar-month, .load-history { width: 100%; }
+.calendar-month:disabled { opacity: .55; }
+.strong-import .template-name-field span, .history-content .month-title span { color: #cebfa4; font-size: 10px; }
+.strong-import p { font-size: 13px; color: #dfd2bc; overflow-wrap: anywhere; }
+.history-set-details p { color: #d2bc91; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-set-details h4 button, .history-card .show-all { font-size: 12px; padding: 6px 0; border: 0; background: none; color: var(--gold-bright); text-align: left; }
+.history-set-details b small { font-weight: 400; color: #baae98; }
 .month-title { display: flex; align-items: center; gap: 12px; padding: 4px 5px 14px; }
 .month-title span { color: #80786d; font-size: 8px; font-weight: 800; letter-spacing: .18em; white-space: nowrap; }
 .month-title div { height: 1px; background: rgba(255,255,255,.06); flex: 1; }

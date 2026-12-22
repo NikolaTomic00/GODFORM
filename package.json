@@ -3,16 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "test": "node --test",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "latest",
+    "papaparse": "^5.7.2",
     "react": "latest",
     "react-dom": "latest",
-    "lucide-react": "latest"
+    "vite": "latest"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0"
+  }
 }

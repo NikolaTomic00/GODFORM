@@ -118,10 +118,14 @@ function SessionDetails({ session, initiallyOpen }) {
       <span><strong>{sessionDate(session, fullDate)}</strong><small>{session.name}</small></span>
       <span><b>{setText(session.best)}</b><small>{session.summaryOnly ? 'Best set only' : `${countLabel(session.sets.length, 'set')} · ${formatNumber(session.volume)} kg`}</small></span>
     </summary>
+    {session.sourceName && <small>Strong · {session.sourceName}</small>}
+    {session.note && <p>{session.note}</p>}
     {session.summaryOnly ? <p>This workout only saved the best set.</p> : <table className="analysis-sets">
       <thead><tr><th>Set</th><th>Type</th><th>Weight × reps</th><th>RIR</th></tr></thead>
-      <tbody>{session.sets.map((set, index) => <tr key={`${set.position}-${index}`}>
-        <td>{set.position + 1}</td><td>{SET_TYPES[set.type] ?? (set.type || '—')}</td><td>{setText(set)}</td><td>{set.rir ?? '—'}</td>
+      <tbody>{session.recorded.map((set, index) => <tr key={`${set.position}-${index}`}>
+        <td>{set.position + 1}</td><td>{SET_TYPES[set.type] ?? (set.type || '—')}
+          {set.restSeconds != null && <small>{set.restSeconds}s rest</small>}</td>
+        <td>{setText(set)}</td><td>{set.rir ?? '—'}{set.rpe != null && <small>RPE {set.rpe}</small>}</td>
       </tr>)}</tbody>
     </table>}
   </details>;

@@ -59,22 +59,3 @@ export const templates = [
     exercises: lowerExercises.map(toExercise),
   },
 ];
-
-export const seedHistory = [
-  {
-    id: 'h1', name: 'TITAN CHAINBREAKER', date: '20 Dec', day: 'Sunday', duration: '50m', volume: '7,259 kg', prs: 5,
-    exercises: [
-      ['2×', 'Reverse Curl Cuffs', '79 kg × 8'], ['1×', 'Romanian Deadlift', '130 kg × 9'],
-      ['1×', 'Single-Leg Extension', '74 kg × 6'], ['1×', 'Good Girl Machine', '82 kg × 5'],
-      ['1×', 'Hack Squat', '130 kg × 7'], ['1×', 'Lying Leg Curl', '54 kg × 5'], ['2×', 'Calf Press', '70 kg × 9'],
-    ],
-  },
-  {
-    id: 'h2', name: 'MYTHICAL BEAST SLAYER', date: '19 Dec', day: 'Saturday', duration: '1h 03m', volume: '4,596 kg', prs: 3,
-    exercises: [
-      ['1×', 'Preacher Curl', '37.5 kg × 5'], ['1×', 'Smith Shoulder Press', '102.5 kg × 6'],
-      ['1×', 'T-Bar Row', '80 kg × 8'], ['1×', 'Incline Bench Press', '105 kg × 5'],
-      ['1×', 'Cable Lateral Raise', '23 kg × 8'],
-    ],
-  },
-];

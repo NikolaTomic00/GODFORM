@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft, CalendarDays, Check, Clock3, Dumbbell,
-  History, MoreHorizontal, Plus, RotateCcw, Search,
+  ArrowLeft, CalendarDays, CircleUserRound, Check, Clock3, Dumbbell,
+  History, LogOut, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
-import { seedHistory, templates } from './data';
+import { templates } from './data';
+import { CloudApp, useCloudSave } from './cloud';
 import { olympusAudio } from './audio';
 import { applyWorkoutEdit, bestSet, canSaveWorkoutEdit, hasSetResult, indexWorkoutHistory, liftKey, parseMetric,
   setsForExercise, withPrevious, workoutEditDraft } from './workout-history';
 import { ExerciseAnalytics } from './exercise-analytics';
+import { HistoryCalendar, workoutDay } from './history-calendar';
 import './styles.css';
+
+const StrongImport = React.lazy(() => import('./strong-import'));
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
 const pad = (n) => String(n).padStart(2, '0');
@@ -20,9 +24,24 @@ const formatTimer = (seconds) => `${Math.floor(seconds / 60)}:${pad(seconds % 60
 const roundLoad = (value) => Math.round(value * 100) / 100;
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const emptySet = () => ({ id: makeId(), type: 'W', kg: '', reps: '', rir: 0, done: false });
-const demoHistoryIds = new Set(seedHistory.map((item) => item.id));
-const exerciseLibrary = templates.flatMap((template) => template.exercises)
-  .sort((a, b) => a.name.localeCompare(b.name));
+function buildLibrary(program, history) {
+  const entries = new Map();
+  for (const template of [...program, ...templates]) {
+    for (const ex of template.exercises) {
+      if (!entries.has(liftKey(ex))) entries.set(liftKey(ex), ex);
+    }
+  }
+  for (const item of history) {
+    for (const ex of item.exerciseData ?? []) {
+      const key = liftKey(ex);
+      const entry = entries.get(key) ?? { ...ex, id: 'lift-' + key, rest: ex.rest ?? 180 };
+      if (!entries.has(key) || (ex.sourceName && !entry.sourceName)) {
+        entries.set(key, { ...entry, sourceName: ex.sourceName });
+      }
+    }
+  }
+  return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function createSetAchievement(set, exerciseName) {
   const match = String(set.previous || '').match(/([\d.,]+)\s*kg\s*[×x]\s*(\d+)/i);
@@ -135,69 +154,87 @@ function SoundToggle({ muted, onToggle }) {
   </button>;
 }
 
-function App() {
-  const [tab, setTab] = useState('workout');
-  const [active, setActive] = useState(null);
-  const [editingTemplate, setEditingTemplate] = useState(false);
+function ProfileSheet({ email, nickname, saveNickname, onClose, logout, canLogout }) {
+  const [value, setValue] = useState(nickname);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const name = value.trim();
+  const canSave = name && name !== nickname && !saving;
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!canSave) return;
+    setSaving(true);
+    setError('');
+    try {
+      await saveNickname(name);
+      onClose();
+    } catch {
+      setSaving(false);
+      setError('Could not save your nickname. Please try again.');
+    }
+  }
+
+  return <WorkflowSheet className="profile-sheet" title="Profile" onClose={() => { if (!saving) onClose(); }}>
+    <div className="profile-identity"><CircleUserRound size={34} />
+      <div><strong>{nickname || 'Choose a nickname'}</strong><small>{email}</small></div>
+    </div>
+    <form onSubmit={submit}>
+      <label className="template-name-field"><span>Nickname</span>
+        <input autoFocus autoComplete="nickname" maxLength={24} required disabled={saving}
+          placeholder="Your nickname" value={value} onChange={event => setValue(event.target.value)} />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button className="sheet-primary" disabled={!canSave}>{saving ? 'Saving…' : 'Save nickname'}</button>
+    </form>
+    <button className="sheet-cancel" disabled={!canLogout || saving} onClick={logout}>
+      <LogOut size={15} /> {canLogout ? 'Sign out' : 'Waiting for save'}
+    </button>
+  </WorkflowSheet>;
+}
+
+function App({ initial, email, nickname, saveNickname, logout, reload }) {
+  const [tab, setTab] = useState(initial.draft?.active.historyId ? 'history' : 'workout');
+  const [active, setActive] = useState(initial.draft?.active ?? null);
+  const [editingTemplate, setEditingTemplate] = useState(initial.draft?.editingTemplate ?? false);
   const [templateAction, setTemplateAction] = useState(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [rest, setRest] = useState(null);
+  const [now, setNow] = useState(Date.now);
+  const [rest, setRest] = useState(initial.draft?.rest ?? null);
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState('');
   const [prCelebration, setPrCelebration] = useState(null);
-  const [soundMuted, setSoundMuted] = useState(() => olympusAudio.isMuted());
-  const [programTemplates, setProgramTemplates] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('godform-program-templates'));
-      if (Array.isArray(saved)) return saved;
-      const legacyCustom = JSON.parse(localStorage.getItem('godform-custom-templates')) || [];
-      return [...deepClone(templates), ...legacyCustom];
-    } catch { return deepClone(templates); }
-  });
-  const [strengthGoals, setStrengthGoals] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('godform-strength-goals')) || [{
-        id: 'goal-tbar-row', exerciseId: 'T-Bar Row-2', name: 'T-Bar Row', program: 'MYTHICAL BEAST SLAYER',
-        currentWeight: '90', currentReps: '6', goalWeight: '100', goalReps: '6', load: '2.5',
-      }];
-    } catch { return []; }
-  });
-  const [history, setHistory] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('godform-history')) || seedHistory; }
-    catch { return seedHistory; }
-  });
-  const historyIndex = useMemo(() => indexWorkoutHistory(history, demoHistoryIds), [history]);
+  const [soundMuted, setSoundMuted] = useState(initial.muted);
+  const [programTemplates, setProgramTemplates] = useState(initial.templates);
+  const [strengthGoals, setStrengthGoals] = useState(initial.goals);
+  const [history, setHistory] = useState(initial.history);
+  const historyIndex = useMemo(() => indexWorkoutHistory(history), [history]);
+  const library = useMemo(() => buildLibrary(programTemplates, history), [programTemplates, history]);
   const historyEditId = active?.historyId;
   const previousWorkouts = useMemo(() => {
     if (!historyEditId) return historyIndex;
     const position = history.findIndex((item) => item.id === historyEditId);
-    return indexWorkoutHistory(position < 0 ? [] : history.slice(position + 1), demoHistoryIds);
+    return indexWorkoutHistory(position < 0 ? [] : history.slice(position + 1));
   }, [history, historyEditId, historyIndex]);
 
-  const workoutRunning = Boolean(active) && !editingTemplate && !historyEditId;
+  const elapsed = active?.startedAt ? Math.max(0, Math.floor((now - active.startedAt) / 1000)) : 0;
   useEffect(() => {
-    if (!workoutRunning) return;
-    const id = setInterval(() => setElapsed((x) => x + 1), 1000);
+    if (!active?.startedAt) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [workoutRunning]);
+  }, [active?.startedAt]);
+  useEffect(() => { olympusAudio.setMuted(soundMuted); }, [soundMuted]);
 
-  useEffect(() => {
-    if (!rest || rest.remaining <= 0) return;
-    const id = setInterval(() => setRest((r) => r ? { ...r, remaining: Math.max(0, r.remaining - 1) } : null), 1000);
-    return () => clearInterval(id);
-  }, [rest?.remaining]);
-
-  useEffect(() => {
-    localStorage.setItem('godform-history', JSON.stringify(history));
-  }, [history]);
-
-  useEffect(() => {
-    localStorage.setItem('godform-strength-goals', JSON.stringify(strengthGoals));
-  }, [strengthGoals]);
-
-  useEffect(() => {
-    localStorage.setItem('godform-program-templates', JSON.stringify(programTemplates));
-  }, [programTemplates]);
+  // Store deadlines once. Ticking clocks never trigger database writes.
+  const snapshot = useMemo(() => ({
+    templates: programTemplates, goals: strengthGoals, history, muted: soundMuted,
+    draft: active === initial.draft?.active && rest === initial.draft?.rest
+      ? initial.draft : active ? { active, editingTemplate, rest } : null,
+  }), [programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
+  const { status, retry, revision } = useCloudSave(initial, snapshot, reload);
+  const startRest = exercise => {
+    setNow(Date.now());
+    setRest({ total: exercise.rest, endsAt: Date.now() + exercise.rest * 1000, exercise: exercise.name });
+  };
 
   const availableTemplates = programTemplates;
 
@@ -209,7 +246,9 @@ function App() {
   const startWorkout = (template) => {
     const source = template || { id: 'empty', name: 'UNTITLED ODYSSEY', god: 'FREESTYLE', quote: 'Begin. The path will appear.', exercises: [] };
     olympusAudio.playStart();
-    setActive(prepareWorkout(source)); setElapsed(0); setRest(null); setSheet(null);
+    const startedAt = Date.now();
+    setNow(startedAt);
+    setActive({ ...prepareWorkout(source), startedAt }); setRest(null); setSheet(null);
   };
 
   const editTemplate = (template) => {
@@ -247,12 +286,11 @@ function App() {
     setSheet(null);
   };
 
-  const toggleSound = () => setSoundMuted((current) => {
-    const next = !current;
-    olympusAudio.setMuted(next);
-    if (!next) olympusAudio.playToggle();
-    return next;
-  });
+  const toggleSound = () => {
+    olympusAudio.setMuted(!soundMuted);
+    if (soundMuted) olympusAudio.playToggle();
+    setSoundMuted(!soundMuted);
+  };
 
   const updateSet = (exerciseId, setId, key, value) => setActive((workout) => ({
     ...workout,
@@ -265,7 +303,7 @@ function App() {
     const nextDone = !set.done;
     updateSet(exercise.id, set.id, 'done', nextDone);
     if (nextDone) {
-      setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name });
+      startRest(exercise);
       const achievement = createSetAchievement(set, exercise.name);
       if (achievement) {
         olympusAudio.playClaim(achievement.isPR);
@@ -315,11 +353,12 @@ function App() {
         position, kg: String(set.kg), reps: String(set.reps), rir: Number(set.rir) || 0,
         claimed: Boolean(set.done), type: set.type,
       }] : []);
-      return { id: exercise.id, name: exercise.name, sets };
+      return { id: exercise.id, name: exercise.name, note: exercise.note, rest: exercise.rest, sets };
     }).filter((exercise) => exercise.sets.length);
     const item = {
       id: `h-${completedAt.getTime()}`, name: active.name, templateId: active._templateSnapshot?.id,
-      completedAt: completedAt.toISOString(),
+      completedAt: completedAt.toISOString(), startedAt: active.startedAt, durationSeconds: elapsed,
+      god: active.god, quote: active.quote,
       date: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(completedAt),
       day: new Intl.DateTimeFormat('en', { weekday: 'long' }).format(completedAt),
       duration: elapsed < 3600 ? `${Math.max(1, Math.round(elapsed / 60))}m` : `${Math.floor(elapsed / 3600)}h ${Math.round((elapsed % 3600) / 60)}m`,
@@ -338,13 +377,22 @@ function App() {
     }
     olympusAudio.playFinish();
     setHistory((items) => [item, ...items]);
-    setActive(null); setRest(null); setTab('history'); setSheet(null); flash('Workout entered the chronicles');
+    setActive(null); setRest(null); setTab('history'); setSheet(null);
   };
 
   const requestFinish = () => {
     setRest(null);
     setSheet(getTemplateChanges(active).length ? 'template-changes' : 'finish');
   };
+
+  const topbar = <header className="topbar"><BrandMark compact />
+    <div className="topbar-actions">
+      <SoundToggle muted={soundMuted} onToggle={toggleSound} />
+      <button className="profile-button" aria-haspopup="dialog" title="Profile" onClick={() => setSheet('account')}>
+        <CircleUserRound size={20} /><span>{nickname || 'Profile'}</span>
+      </button>
+    </div>
+  </header>;
 
   return (
     <main className="site-shell">
@@ -365,31 +413,38 @@ function App() {
         <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
-              workout={active} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
-              programTemplates={availableTemplates} elapsed={elapsed} setRest={setRest}
+              workout={active} library={library} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
+              programTemplates={availableTemplates} elapsed={elapsed} startRest={startRest}
               onBack={() => setSheet(historyEditId ? 'discard-history' : editingTemplate ? 'discard-template' : 'discard')}
               onFinish={historyEditId ? saveHistoryEdit : editingTemplate ? finishTemplateEdit : requestFinish}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet} saveNote={saveExerciseNote}
               setActive={setActive} soundMuted={soundMuted} onToggleSound={toggleSound}
             />
           ) : tab === 'workout' ? (
-            <StartScreen templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
-              onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })}
-              soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
+              onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
           ) : tab === 'history' ? (
-            <HistoryScreen items={history} templates={availableTemplates} startWorkout={startWorkout}
-              editWorkout={(item) => setActive(workoutEditDraft(item))} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <HistoryScreen topbar={topbar} email={email} revision={revision} reload={reload} canImport={status === 'saved'}
+              historyIndex={historyIndex} items={history} templates={availableTemplates} startWorkout={startWorkout}
+              editWorkout={(item) => setActive(workoutEditDraft(item))} />
           ) : (
-            <StrengthScreen templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
-              historyIndex={historyIndex} soundMuted={soundMuted} onToggleSound={toggleSound} />
+            <StrengthScreen library={library} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
+              historyIndex={historyIndex} />
           )}
           {!active && <BottomNav tab={tab} setTab={setTab} />}
-          {rest && active && <RestDock rest={rest} setRest={setRest} />}
+          {rest && active && <RestDock rest={rest} now={now} setRest={setRest} />}
+          {status === 'saving' && <div className="save-indicator" role="status">Saving…</div>}
           {toast && <div className="toast"><ShieldCheck size={16} />{toast}</div>}
           {prCelebration && <PRCelebration key={prCelebration.id} achievement={prCelebration} onClose={() => setPrCelebration(null)} />}
         </div>
       </section>
 
+      {sheet === 'account' && <ProfileSheet email={email} nickname={nickname} saveNickname={saveNickname}
+        logout={logout} canLogout={status === 'saved'} onClose={() => setSheet(null)} />}
+      {status === 'error' && <div className="save-warning" role="alert">Changes not saved. Keep this tab open.
+        <button onClick={retry}>Retry</button></div>}
+      {status === 'conflict' && <div className="save-warning" role="alert">Another device saved changes. Reloading discards unsaved edits here.
+        <button onClick={reload}>Load saved version</button></div>}
       {sheet === 'finish' && <ConfirmSheet title="Complete the ritual?" body="Every recorded set will enter History, even if it was not claimed." primary="Save workout" onPrimary={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
       {sheet === 'template-changes' && <TemplateChangesSheet changes={getTemplateChanges(active)} onUpdate={() => finishWorkout(true)} onFinish={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
       {sheet === 'discard' && <ConfirmSheet danger title="Leave this workout?" body="The current workout will be discarded. Your legend deserves a finished chapter." primary="Discard workout" onPrimary={() => { setActive(null); setRest(null); setSheet(null); }} onClose={() => setSheet(null)} />}
@@ -416,10 +471,10 @@ function App() {
   );
 }
 
-function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, soundMuted, onToggleSound }) {
+function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, topbar }) {
   const [expanded, setExpanded] = useState(null);
   return <div className="screen start-screen">
-    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /></div></header>
+    {topbar}
     <section className="hero-panel" aria-label="Gods of Olympus" />
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => editTemplate()}><Plus size={15} /> New</button></div>
@@ -451,7 +506,7 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
   </article>;
 }
 
-function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elapsed, setRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
+function WorkoutScreen({ workout, library, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const editingHistory = Boolean(workout.historyId);
   const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
@@ -516,7 +571,7 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
               updateSet={updateSet} completeSet={completeSet} removeSet={removeSet} />)}
           </div>
           {!editingHistory && <div className="exercise-footer"><button onClick={() => addSet(exercise.id)}><Plus size={16} /> ADD SET {!editing && <span>({formatTimer(exercise.rest)})</span>}</button>
-            {!editing && <button className="rest-config" onClick={() => setRest({ total: exercise.rest, remaining: exercise.rest, exercise: exercise.name })}><TimerReset size={16} /></button>}</div>}
+            {!editing && <button className="rest-config" onClick={() => startRest(exercise)}><TimerReset size={16} /></button>}</div>}
         </article>
       ))}
       {!editingHistory && <button className="add-exercise-button" onClick={() => setAction({ type: 'add' })}><Plus size={18} /> ADD EXERCISE</button>}
@@ -540,7 +595,7 @@ function WorkoutScreen({ workout, editing, historyIndex, programTemplates, elaps
     }} />}
     {action?.type === 'remove' && selectedExercise && <ConfirmSheet danger title="Remove exercise?" body={selectedExercise.name}
       primary="Remove exercise" cancel="Cancel" onClose={closeAction} onPrimary={() => removeExercise(selectedExercise.id)} />}
-    {(action?.type === 'replace' || action?.type === 'add') && <ExercisePicker
+    {(action?.type === 'replace' || action?.type === 'add') && <ExercisePicker library={library}
       usedLifts={new Set(workout.exercises.map(liftKey))}
       replacing={selectedExercise} onClose={closeAction} onPick={pickExercise} />}
   </div>;
@@ -569,15 +624,20 @@ function SetRow({ set, setIndex, exercise, editing, editingHistory, summaryOnly,
   </div>;
 }
 
-function RestDock({ rest, setRest }) {
-  const progress = rest.total ? ((rest.total - rest.remaining) / rest.total) * 100 : 0;
+function RestDock({ rest, now, setRest }) {
+  const remaining = Math.max(0, Math.ceil((rest.endsAt - now) / 1000));
+  const progress = rest.total ? Math.max(0, 1 - remaining / rest.total) * 100 : 0;
+  const adjust = seconds => setRest(r => {
+    const time = Date.now();
+    return { ...r, endsAt: Math.max(time, Math.max(time, r.endsAt) + seconds * 1000) };
+  });
   return <div className="rest-dock">
     <div className="rest-progress" style={{ width: `${progress}%` }} />
     <button onClick={() => setRest(null)}><X size={18} /></button>
     <div><span>RESTING AFTER</span><p>{rest.exercise}</p></div>
-    <strong>{formatTimer(rest.remaining)}</strong>
-    <button className="rest-adjust" onClick={() => setRest((r) => ({ ...r, remaining: Math.max(0, r.remaining - 30) }))}>−30</button>
-    <button className="rest-adjust" onClick={() => setRest((r) => ({ ...r, remaining: r.remaining + 30 }))}>+30</button>
+    <strong>{formatTimer(remaining)}</strong>
+    <button className="rest-adjust" onClick={() => adjust(-30)}>−30</button>
+    <button className="rest-adjust" onClick={() => adjust(30)}>+30</button>
   </div>;
 }
 
@@ -608,24 +668,51 @@ function PRCelebration({ achievement, onClose }) {
   </div>;
 }
 
-function HistoryScreen({ items, templates, startWorkout, editWorkout, soundMuted, onToggleSound }) {
+function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, email, revision, reload, canImport, historyIndex }) {
+  const [calendar, setCalendar] = useState(false);
+  const [selected, setSelected] = useState('');
+  const [limit, setLimit] = useState(20);
+  const [importing, setImporting] = useState(false);
+  const [analysis, setAnalysis] = useState(null);
+  const filtered = selected ? items.filter(item => workoutDay(item).startsWith(selected)) : items;
+  function selectPeriod(key) {
+    setSelected(key);
+    setLimit(20);
+    setOpen(null);
+  }
   const [open, setOpen] = useState(null);
   const [optionsFor, setOptionsFor] = useState(null);
   const toggleWorkout = (item) => setOpen(open === item.id ? null : item.id);
   return <div className="screen history-screen">
-    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><button className="icon-button"><CalendarDays size={20} /></button></div></header>
+    {topbar}
     <section className="history-hero"><span className="eyebrow">The chronicles</span><h2>HISTORY</h2><p>Proof that legends are built, not born.</p><div className="history-summary"><span><b>{items.length}</b> rituals</span><i /><span><b>{items.reduce((a, i) => a + i.prs, 0)}</b> victories</span></div></section>
     <section className="history-content">
-      <div className="month-title"><span>DECEMBER · 2026</span><div /></div>
+      <div className="history-tools">
+        <button onClick={() => setCalendar(!calendar)} aria-expanded={calendar}><CalendarDays size={17} /> Calendar</button>
+        <button disabled={!canImport} onClick={() => setImporting(true)}>Import Strong CSV</button>
+      </div>
+      {calendar && <HistoryCalendar items={items} selected={selected} onSelect={selectPeriod} />}
+      <div className="month-title"><span>{selected || 'ALL WORKOUTS'} · {filtered.length}</span><div />
+        {selected && <button onClick={() => selectPeriod('')}>Show all</button>}
+      </div>
       {items.length === 0 && <div className="empty-state"><span>Ω</span><h3>No chronicles yet</h3><p>Complete a workout to write your first chapter.</p></div>}
-      {items.map((item) => {
+      {filtered.slice(0, limit).map((item) => {
         const template = templates.find((entry) => entry.id === item.templateId || entry.name === item.name);
-        return <HistoryCard key={item.id} item={item} open={open === item.id}
+        return <HistoryCard key={item.id} item={item} onAnalyze={setAnalysis} open={open === item.id}
           onToggle={() => toggleWorkout(item)} onOptions={() => setOptionsFor(item)}
           onRepeat={template ? () => startWorkout(template) : undefined} />;
       })}
+      {filtered.length > limit && <button className="load-history" onClick={() => setLimit(limit + 20)}>Show more workouts</button>}
       <div className="bottom-space" />
     </section>
+    {importing && <React.Suspense fallback={<div className="toast">Loading importer…</div>}>
+      <StrongImport Sheet={WorkflowSheet} items={items} email={email} revision={revision} reload={reload}
+        onClose={() => setImporting(false)} />
+    </React.Suspense>}
+    {analysis && <WorkflowSheet className="exercise-analysis-sheet" title={analysis.name} onClose={() => setAnalysis(null)}>
+      <ExerciseAnalytics sessions={historyIndex.get(liftKey(analysis))?.sessions ?? []}
+        onBack={() => setAnalysis(null)} backLabel="Back to history" />
+    </WorkflowSheet>}
     {optionsFor && <OptionsSheet title={optionsFor.name} onClose={() => setOptionsFor(null)} options={[
       { label: 'Edit Workout', disabled: !workoutEditDraft(optionsFor).exercises.some((exercise) => exercise.sets.length),
         onClick: () => { editWorkout(optionsFor); setOptionsFor(null); } },
@@ -635,27 +722,33 @@ function HistoryScreen({ items, templates, startWorkout, editWorkout, soundMuted
   </div>;
 }
 
-function HistoryCard({ item, open, onToggle, onOptions, onRepeat }) {
+function HistoryCard({ item, onAnalyze, open, onToggle, onOptions, onRepeat }) {
   return <article className={`history-card ${open ? 'open' : ''}`}>
     <div className="history-card-art" />
-    <div className="history-head"><div><span>{item.day} · {item.date}</span><h3>{item.name}</h3></div><button
+    <div className="history-head"><div><span>{item.day} · {item.date}{item.sourceDate && ' · ' + item.sourceDate.slice(11, 16)}</span><h3>{item.name}</h3></div><button
       aria-label={`Workout options for ${item.name}`} onClick={onOptions}><MoreHorizontal size={18} /></button></div>
     <div className="history-stats"><span><Clock3 size={15} /><b>{item.duration}</b><small>Duration</small></span><span><Dumbbell size={15} /><b>{item.volume}</b><small>Volume</small></span><span><Trophy size={15} /><b>{item.prs}</b><small>PRs</small></span></div>
     <div className="history-table"><div className="history-table-head"><span>EXERCISE</span><span>BEST SET</span></div>{item.exercises.slice(0, open ? 99 : 4).map((ex, i) => <div className="history-line" key={`${ex[1]}-${i}`}><span><b>{ex[0]}</b> {ex[1]}</span><span>{ex[2]}</span></div>)}</div>
     {open && item.exerciseData?.length > 0 && <div className="history-set-details">
+      {item.note && <p>{item.note}</p>}
       {item.exerciseData.map((exercise) => <section key={exercise.id}>
-        <h4>{exercise.name}</h4>
+        <h4><button onClick={() => onAnalyze(exercise)}>{exercise.name} ↗</button></h4>
+        {exercise.note && <p>{exercise.note}</p>}
         {exercise.sets.map((set, index) => <div key={set.position ?? index}>
-          <span>Set {(set.position ?? index) + 1}</span><b>{set.kg} kg × {set.reps}</b><small>RIR {set.rir ?? '—'}</small>
+          <span>{set.type === 'D' ? 'Drop' : 'Set'} {(set.position ?? index) + 1}</span>
+          <b>{set.kg} kg × {set.reps}{set.restSeconds != null && <small> · {formatTimer(set.restSeconds)} rest</small>}</b>
+          <small>{set.rpe != null && 'RPE ' + set.rpe + ' · '}RIR {set.rir ?? '—'}</small>
         </div>)}
       </section>)}
     </div>}
     {open && onRepeat && <button className="repeat-button" onClick={onRepeat}><RotateCcw size={15} /> PERFORM AGAIN</button>}
-    {!open && item.exercises.length > 4 && <button className="show-all" onClick={onToggle}>+{item.exercises.length - 4} more exercises</button>}
+    <button className="show-all" onClick={onToggle} aria-expanded={open}>
+      {open ? 'Hide details' : item.exercises.length > 4 ? '+' + (item.exercises.length - 4) + ' more exercises · View sets' : 'View sets'}
+    </button>
   </article>;
 }
 
-function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, onToggleSound }) {
+function StrengthScreen({ library, templates, goals, setGoals, historyIndex, topbar }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('upper');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [analysisExercise, setAnalysisExercise] = useState(null);
@@ -687,7 +780,7 @@ function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, 
   });
 
   return <div className="screen strength-screen">
-    <header className="topbar"><BrandMark compact /><div className="topbar-actions"><SoundToggle muted={soundMuted} onToggle={onToggleSound} /><div className="strength-header-icon"><TrendingUp size={19} /></div></div></header>
+    {topbar}
     <section className="strength-hero">
       <span className="eyebrow">Progressive overload</span><h2>STRENGTH<br />GOALS</h2>
       <p>One more rep. One step closer to godhood.</p>
@@ -710,7 +803,7 @@ function StrengthScreen({ templates, goals, setGoals, historyIndex, soundMuted, 
       </div>
       <div className="bottom-space" />
     </section>
-    {libraryOpen && !analysisExercise && <ExercisePicker analytics onPick={setAnalysisExercise} onClose={() => setLibraryOpen(false)} />}
+    {libraryOpen && !analysisExercise && <ExercisePicker library={library} analytics onPick={setAnalysisExercise} onClose={() => setLibraryOpen(false)} />}
     {analysisExercise && <WorkflowSheet className="exercise-analysis-sheet" title={analysisExercise.name}
       onClose={() => { setAnalysisExercise(null); setLibraryOpen(false); }}>
       <ExerciseAnalytics sessions={historyIndex.get(liftKey(analysisExercise))?.sessions ?? []}
@@ -810,11 +903,14 @@ function StickyNoteSheet({ exercise, onSave, onClose }) {
   </WorkflowSheet>;
 }
 
-function ExercisePicker({ usedLifts, replacing, analytics = false, onPick, onClose }) {
+function ExercisePicker({ library, usedLifts, replacing, analytics = false, onPick, onClose }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const terms = query.toLowerCase().trim().split(/\s+/);
-  const results = exerciseLibrary.filter((exercise) => terms.every((term) => liftKey(exercise).includes(term)));
+  const results = library.filter(exercise => {
+    const search = (exercise.name + ' ' + (exercise.sourceName ?? '')).toLowerCase();
+    return terms.every(term => search.includes(term));
+  });
   const title = replacing ? 'Replace exercise' : 'Add exercise';
   return <WorkflowSheet className="exercise-picker" title={analytics ? 'All Exercises' : title} onClose={onClose}>
     {replacing && <p>{replacing.name}{replacing.sets.some((set) => set.done) && ' · Replacing will remove its logged sets.'}</p>}
@@ -848,4 +944,4 @@ function TemplateChangesSheet({ changes, onUpdate, onFinish, onClose }) {
   </div></div>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<CloudApp App={App} />);

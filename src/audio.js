@@ -1,7 +1,7 @@
 let context;
 let master;
 let compressor;
-let muted = localStorage.getItem('ascension-sound-muted') === 'true';
+let muted = false;
 
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 
@@ -118,10 +118,8 @@ function playFinish() {
 }
 
 export const olympusAudio = {
-  isMuted: () => muted,
   setMuted(value) {
     muted = value;
-    localStorage.setItem('ascension-sound-muted', String(value));
     if (master && context) master.gain.setTargetAtTime(value ? 0 : 0.72, context.currentTime, 0.025);
   },
   playToggle,

@@ -4,10 +4,28 @@ Mobile-first workout tracker inspired by the focused logging flow of Strong, rei
 
 ## Run locally
 
+The app requires Supabase. For a new installation, apply
+[`202612220001_ascension.sql`](supabase/migrations/202612220001_ascension.sql)
+once in the Supabase SQL Editor, enable email authentication and allow the app URL
+as a confirmation redirect. Set the two variables from [.env.example](.env.example)
+in `.env.local` or the build environment. Use only the publishable key.
+The existing Ascension project already has the schema.
+
 ```bash
 npm install
 npm run dev
 ```
+
+Sign up with email and password. Confirm the email if prompted and sign in.
+Supabase Auth remembers the session in IndexedDB on this browser.
+Use Profile to set a nickname or sign out. Workout data is stored only in Supabase.
+Wait for Saving to clear before closing. A pending offline change only lives
+in the open tab. The last confirmed draft resumes on the next sign-in.
+
+## Tests
+
+Run `npm test` to check the SQL migration with an isolated in-memory Postgres
+database, row ownership, save retries and exercise history.
 
 ## Production build
 
