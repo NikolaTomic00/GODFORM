@@ -511,7 +511,7 @@ function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, 
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => editTemplate()}><Plus size={15} /> New</button></div>
       <div className="template-stack">
-        {templates.map((template) => <TemplateCard key={template.id} template={template}
+        {templates.map((template, index) => <TemplateCard key={template.id} template={template} artIndex={index % 2}
           expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)}
           onStart={() => startWorkout(template)} onOptions={() => onTemplateAction(template)} />)}
       </div>
@@ -524,9 +524,8 @@ function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, 
   </div>;
 }
 
-function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
+function TemplateCard({ template, artIndex, expanded, onToggle, onStart, onOptions }) {
   const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
-  const artIndex = template.sourceTemplateId === 'lower' || template.id === 'lower' ? 1 : 0;
   return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button></div>
