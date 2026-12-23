@@ -13,8 +13,7 @@ import { applyWorkoutEdit, bestSet, canSaveWorkoutEdit, hasSetResult, indexWorko
   setsForExercise, withPrevious, workoutEditDraft } from './workout-history';
 import { ExerciseAnalytics } from './exercise-analytics';
 import { HistoryCalendar, workoutDay } from './history-calendar';
-import { previousWorkoutSets, strengthProgress, exerciseOrderChanged } from './workout-progress';
-import { useExerciseReorder } from './use-exercise-reorder';
+import { previousWorkoutSets, strengthProgress, exerciseOrderChanged, moveExercise } from './workout-progress';
 import './styles.css';
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
@@ -532,7 +531,6 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
 function WorkoutScreen({ workout, library, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const editingHistory = Boolean(workout.historyId);
-  const reorder = useExerciseReorder(setActive, !editingHistory);
   const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
   const selectedExercise = workout.exercises.find((exercise) => exercise.id === action?.id);
   const closeAction = () => setAction(null);
@@ -557,6 +555,12 @@ function WorkoutScreen({ workout, library, editing, historyIndex, programTemplat
     closeAction();
   };
 
+  const moveSelectedExercise = (direction) => {
+    setActive(current => ({ ...current, exercises: moveExercise(current.exercises, selectedExercise.id,
+      current.exercises.findIndex(exercise => exercise.id === selectedExercise.id) + direction) }));
+    closeAction();
+  };
+
   const removeExercise = (exerciseId) => {
     setActive((workout) => ({ ...workout, exercises: workout.exercises.filter((exercise) => exercise.id !== exerciseId) }));
     closeAction();
@@ -570,19 +574,15 @@ function WorkoutScreen({ workout, library, editing, historyIndex, programTemplat
       <button className="finish-button" disabled={invalidHistoryEdit} onClick={onFinish}>{editing ? 'SAVE' : 'FINISH'}</button>
     </header>
     <section className="workout-title-band"><span>{workout.god}</span><h2>{workout.name}</h2>{workout.quote && <p>{workout.quote}</p>}</section>
-    {!editingHistory && <p className="reorder-hint">Hold an exercise name to reorder · release to expand</p>}
-    <div ref={reorder.listRef} className={`exercise-list ${reorder.dragging ? 'reordering' : ''}`}>
+    <div className="exercise-list">
       {workout.summaryOnly && <p className="history-edit-hint">This older entry only saved the best set for each exercise. You can correct those sets.</p>}
       {invalidHistoryEdit && <p className="history-edit-hint" role="status">Enter a weight of 0 kg or more and at least one rep for every set.</p>}
       {workout.exercises.length === 0 && <div className="empty-state"><span>Ω</span><h3>Your odyssey is empty</h3><p>Add the first exercise and begin the ascent.</p></div>}
       {workout.exercises.map((exercise, exerciseIndex) => (
-        <article className={`exercise-card ${reorder.dragging === exercise.id ? 'dragging' : ''}`} data-exercise-id={exercise.id} key={exercise.id}>
+        <article className="exercise-card" key={exercise.id}>
           <div className="exercise-heading">
             <div className="exercise-index">{String(exerciseIndex + 1).padStart(2, '0')}</div>
-            <button className={`exercise-title-button ${!editingHistory ? 'reorder-handle' : ''}`}
-              {...reorder.handlers(exercise.id)}
-              title={editingHistory ? 'View history' : 'Hold to reorder · Alt + arrow keys to move'}
-              onClick={() => { if (!reorder.suppressClick()) setAction({ type: 'analysis', id: exercise.id }); }}>
+            <button className="exercise-title-button" onClick={() => setAction({ type: 'analysis', id: exercise.id })}>
               <span>EXERCISE</span><h3>{exercise.name}</h3>
             </button>
             {!editingHistory && <div className="exercise-actions"><button aria-label={`Options for ${exercise.name}`} onClick={() => setAction({ type: 'menu', id: exercise.id })}><MoreHorizontal size={18} /></button></div>}
@@ -608,6 +608,10 @@ function WorkoutScreen({ workout, library, editing, historyIndex, programTemplat
     </div>
     {action?.type === 'menu' && selectedExercise && <OptionsSheet title={selectedExercise.name} onClose={closeAction} options={[
       { label: 'View history', onClick: () => setAction({ ...action, type: 'analysis' }) },
+      { label: 'Move exercise up', disabled: workout.exercises[0]?.id === selectedExercise.id,
+        onClick: () => moveSelectedExercise(-1) },
+      { label: 'Move exercise down', disabled: workout.exercises.at(-1)?.id === selectedExercise.id,
+        onClick: () => moveSelectedExercise(1) },
       { label: selectedExercise.note ? 'Edit sticky note' : 'Add note', onClick: () => setAction({ ...action, type: 'note' }) },
       { label: 'Replace exercise', onClick: () => setAction({ ...action, type: 'replace' }) },
       { label: 'Remove exercise', danger: true, onClick: () => setAction({ ...action, type: 'remove' }) },
