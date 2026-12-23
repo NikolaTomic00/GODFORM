@@ -13,9 +13,9 @@ import { applyWorkoutEdit, bestSet, canSaveWorkoutEdit, hasSetResult, indexWorko
   setsForExercise, withPrevious, workoutEditDraft } from './workout-history';
 import { ExerciseAnalytics } from './exercise-analytics';
 import { HistoryCalendar, workoutDay } from './history-calendar';
+import { previousWorkoutSets, strengthProgress, exerciseOrderChanged } from './workout-progress';
+import { useExerciseReorder } from './use-exercise-reorder';
 import './styles.css';
-
-const StrongImport = React.lazy(() => import('./strong-import'));
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
 const pad = (n) => String(n).padStart(2, '0');
@@ -79,13 +79,13 @@ const templateSnapshot = (template) => ({
   exercises: template.exercises.map((exercise) => ({ id: exercise.id, name: exercise.name, setCount: exercise.sets.length })),
 });
 
-function prepareWorkout(template) {
+function prepareWorkout(template, historyIndex) {
   const workout = deepClone(template);
   workout._templateSnapshot = template.id === 'empty' ? null : templateSnapshot(template);
   workout._sourceTemplateId = template.sourceTemplateId || template.id;
   workout.exercises = workout.exercises.map((exercise) => ({
     ...exercise,
-    sets: exercise.sets.map((set) => ({ ...set, done: false })),
+    sets: previousWorkoutSets(exercise, historyIndex),
   }));
   return workout;
 }
@@ -107,6 +107,9 @@ function getTemplateChanges(workout) {
   original.exercises.forEach((exercise) => {
     if (!currentById.has(exercise.id)) changes.push({ type: 'removed', title: 'EXERCISE REMOVED', detail: exercise.name });
   });
+  if (exerciseOrderChanged(original.exercises, workout.exercises)) {
+    changes.push({ type: 'reordered', title: 'EXERCISE ORDER CHANGED', detail: workout.exercises.map(exercise => exercise.name).join(' → ') });
+  }
   return changes;
 }
 
@@ -249,7 +252,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
     draft: active === initial.draft?.active && rest === initial.draft?.rest
       ? initial.draft : active ? { active, editingTemplate, rest } : null,
   }), [programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
-  const { status, retry, revision } = useCloudSave(initial, snapshot, reload);
+  const { status, retry } = useCloudSave(initial, snapshot, reload);
   const startRest = exercise => {
     const time = Date.now();
     setNow(time);
@@ -268,7 +271,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
     olympusAudio.playStart();
     const startedAt = Date.now();
     setNow(startedAt);
-    setActive({ ...prepareWorkout(source), startedAt }); setRest(null); setSheet(null);
+    setActive({ ...prepareWorkout(source, historyIndex), startedAt }); setRest(null); setSheet(null);
   };
 
   const editTemplate = (template) => {
@@ -444,7 +447,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
             <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
           ) : tab === 'history' ? (
-            <HistoryScreen topbar={topbar} email={email} revision={revision} reload={reload} canImport={status === 'saved'}
+            <HistoryScreen topbar={topbar}
               historyIndex={historyIndex} items={history} templates={availableTemplates} startWorkout={startWorkout}
               editWorkout={(item) => setActive(workoutEditDraft(item))} />
           ) : (
@@ -529,6 +532,7 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
 function WorkoutScreen({ workout, library, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const editingHistory = Boolean(workout.historyId);
+  const reorder = useExerciseReorder(setActive, !editingHistory);
   const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
   const selectedExercise = workout.exercises.find((exercise) => exercise.id === action?.id);
   const closeAction = () => setAction(null);
@@ -566,15 +570,19 @@ function WorkoutScreen({ workout, library, editing, historyIndex, programTemplat
       <button className="finish-button" disabled={invalidHistoryEdit} onClick={onFinish}>{editing ? 'SAVE' : 'FINISH'}</button>
     </header>
     <section className="workout-title-band"><span>{workout.god}</span><h2>{workout.name}</h2>{workout.quote && <p>{workout.quote}</p>}</section>
-    <div className="exercise-list">
+    {!editingHistory && <p className="reorder-hint">Hold an exercise name to reorder · release to expand</p>}
+    <div ref={reorder.listRef} className={`exercise-list ${reorder.dragging ? 'reordering' : ''}`}>
       {workout.summaryOnly && <p className="history-edit-hint">This older entry only saved the best set for each exercise. You can correct those sets.</p>}
       {invalidHistoryEdit && <p className="history-edit-hint" role="status">Enter a weight of 0 kg or more and at least one rep for every set.</p>}
       {workout.exercises.length === 0 && <div className="empty-state"><span>Ω</span><h3>Your odyssey is empty</h3><p>Add the first exercise and begin the ascent.</p></div>}
       {workout.exercises.map((exercise, exerciseIndex) => (
-        <article className="exercise-card" key={exercise.id}>
+        <article className={`exercise-card ${reorder.dragging === exercise.id ? 'dragging' : ''}`} data-exercise-id={exercise.id} key={exercise.id}>
           <div className="exercise-heading">
             <div className="exercise-index">{String(exerciseIndex + 1).padStart(2, '0')}</div>
-            <button className="exercise-title-button" onClick={() => setAction({ type: 'analysis', id: exercise.id })}>
+            <button className={`exercise-title-button ${!editingHistory ? 'reorder-handle' : ''}`}
+              {...reorder.handlers(exercise.id)}
+              title={editingHistory ? 'View history' : 'Hold to reorder · Alt + arrow keys to move'}
+              onClick={() => { if (!reorder.suppressClick()) setAction({ type: 'analysis', id: exercise.id }); }}>
               <span>EXERCISE</span><h3>{exercise.name}</h3>
             </button>
             {!editingHistory && <div className="exercise-actions"><button aria-label={`Options for ${exercise.name}`} onClick={() => setAction({ type: 'menu', id: exercise.id })}><MoreHorizontal size={18} /></button></div>}
@@ -688,11 +696,10 @@ function PRCelebration({ achievement, onClose }) {
   </div>;
 }
 
-function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, email, revision, reload, canImport, historyIndex }) {
+function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, historyIndex }) {
   const [calendar, setCalendar] = useState(false);
   const [selected, setSelected] = useState('');
   const [limit, setLimit] = useState(20);
-  const [importing, setImporting] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const filtered = selected ? items.filter(item => workoutDay(item).startsWith(selected)) : items;
   function selectPeriod(key) {
@@ -709,7 +716,6 @@ function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, em
     <section className="history-content">
       <div className="history-tools">
         <button onClick={() => setCalendar(!calendar)} aria-expanded={calendar}><CalendarDays size={17} /> Calendar</button>
-        <button disabled={!canImport} onClick={() => setImporting(true)}>Import Strong CSV</button>
       </div>
       {calendar && <HistoryCalendar items={items} selected={selected} onSelect={selectPeriod} />}
       <div className="month-title"><span>{selected || 'ALL WORKOUTS'} · {filtered.length}</span><div />
@@ -725,10 +731,6 @@ function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, em
       {filtered.length > limit && <button className="load-history" onClick={() => setLimit(limit + 20)}>Show more workouts</button>}
       <div className="bottom-space" />
     </section>
-    {importing && <React.Suspense fallback={<div className="toast">Loading importer…</div>}>
-      <StrongImport Sheet={WorkflowSheet} items={items} email={email} revision={revision} reload={reload}
-        onClose={() => setImporting(false)} />
-    </React.Suspense>}
     {analysis && <WorkflowSheet className="exercise-analysis-sheet" title={analysis.name} onClose={() => setAnalysis(null)}>
       <ExerciseAnalytics sessions={historyIndex.get(liftKey(analysis))?.sessions ?? []}
         onBack={() => setAnalysis(null)} backLabel="Back to history" />
@@ -838,10 +840,7 @@ function StrengthGoalCard({ goal, index, updateGoal }) {
   const path = calculateRepPath(goal);
   const preview = path.length > 7 ? [...path.slice(0, 6), null, path[path.length - 1]] : path;
   const reached = parseMetric(goal.currentWeight) >= parseMetric(goal.goalWeight) && parseMetric(goal.currentReps) >= parseMetric(goal.goalReps);
-  const initialWeight = parseMetric(goal.initialWeight ?? (parseMetric(goal.goalWeight) - 10));
-  const initialReps = parseMetric(goal.initialReps ?? goal.goalReps ?? 5);
-  const totalPath = calculateRepPath({ ...goal, currentWeight: initialWeight, currentReps: initialReps });
-  const progress = !hasCurrent || !hasTarget ? 0 : reached ? 100 : Math.max(0, Math.min(99, Math.round((1 - (path.length / Math.max(1, totalPath.length))) * 100)));
+  const progress = strengthProgress(goal);
   return <article className="strength-goal-card">
     <div className="goal-card-glow" />
     <div className="goal-head"><div className="exercise-index">{String(index + 1).padStart(2, '0')}</div><div><span>{goal.program}</span><h3>{goal.name}</h3></div><div className="goal-status-icon"><Target size={15} /></div></div>
@@ -853,8 +852,8 @@ function StrengthGoalCard({ goal, index, updateGoal }) {
       <div className="goal-arrow">→</div>
       <div className="goal-value-group target"><span>GOAL</span><div><label><input inputMode="decimal" value={goal.goalWeight} onChange={(e) => updateGoal(goal.id, 'goalWeight', e.target.value)} /><small>KG</small></label><b>×</b><label><input inputMode="numeric" value={goal.goalReps} onChange={(e) => updateGoal(goal.id, 'goalReps', e.target.value)} /><small>REPS</small></label></div></div>
     </div>
-    <div className="strength-progress"><div><span>ASCENSION PROGRESS</span><b>{progress}%</b></div><div className="strength-progress-track"><i style={{ width: `${progress}%` }} /><em style={{ left: `${progress}%` }}>Ψ</em></div>
-      <small>{hasCurrent ? `${goal.currentWeight} KG · THE PATH TO ${goal.goalWeight} KG` : 'LOG A SET TO START TRACKING PROGRESS'}</small></div>
+    <div className="strength-progress" title="Current kg × (1 + reps / 30), divided by target kg × (1 + target reps / 30). For 0 kg targets, compare reps. Both targets must be met for 100%."><div><span>ASCENSION PROGRESS</span><b>{progress === null ? '—' : `${progress}%`}</b></div><div className="strength-progress-track" role="progressbar" aria-label="Strength goal progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress ?? undefined}><i style={{ width: `${progress ?? 0}%` }} /><em style={{ left: `${progress ?? 0}%` }}>Ψ</em></div>
+      <small>{hasCurrent ? 'ESTIMATED STRENGTH / TARGET · 100% WHEN BOTH TARGETS ARE MET' : 'LOG A SET TO START TRACKING PROGRESS'}</small></div>
     <div className="load-row"><span><Dumbbell size={15} /> LOAD INCREMENT</span><div>{['1.25', '2.5', '5'].map((load) => <button className={goal.load === load ? 'active' : ''} key={load} onClick={() => updateGoal(goal.id, 'load', load)}>+{load}</button>)}</div></div>
     {hasCurrent && hasTarget && <div className="rep-result"><div className="target-orbit"><Target size={22} /></div><div><span>REMAINING PROGRESSION</span><strong>{reached ? 'GOAL CONQUERED' : `${path.length} +1 REP STEPS`}</strong></div></div>}
     {hasCurrent && hasTarget && !reached && <div className="rep-path"><span className="path-start">{goal.currentWeight}×{goal.currentReps}</span>{preview.map((step, i) => step ? <React.Fragment key={`${step.weight}-${step.reps}-${i}`}><i>›</i><span className={i === preview.length - 1 ? 'path-goal' : ''}>{step.weight}×{step.reps}</span></React.Fragment> : <b key={`dots-${i}`}>•••</b>)}</div>}
