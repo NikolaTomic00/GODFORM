@@ -23,7 +23,7 @@ const formatTimer = (seconds) => `${Math.floor(seconds / 60)}:${pad(seconds % 60
 const roundLoad = (value) => Math.round(value * 100) / 100;
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const emptySet = () => ({ id: makeId(), type: 'W', kg: '', reps: '', rir: 0, done: false });
-function buildLibrary(program, history) {
+function buildLibrary(program, history, customExercises) {
   const entries = new Map();
   for (const template of [...program, ...templates]) {
     for (const ex of template.exercises) {
@@ -38,6 +38,9 @@ function buildLibrary(program, history) {
         entries.set(key, { ...entry, sourceName: ex.sourceName });
       }
     }
+  }
+  for (const exercise of customExercises) {
+    if (!entries.has(liftKey(exercise))) entries.set(liftKey(exercise), exercise);
   }
   return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -207,10 +210,11 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   const [prCelebration, setPrCelebration] = useState(null);
   const [soundMuted, setSoundMuted] = useState(initial.muted);
   const [programTemplates, setProgramTemplates] = useState(initial.templates);
+  const [customExercises, setCustomExercises] = useState(initial.exercises ?? []);
   const [strengthGoals, setStrengthGoals] = useState(initial.goals);
   const [history, setHistory] = useState(initial.history);
   const historyIndex = useMemo(() => indexWorkoutHistory(history), [history]);
-  const library = useMemo(() => buildLibrary(programTemplates, history), [programTemplates, history]);
+  const library = useMemo(() => buildLibrary(programTemplates, history, customExercises), [programTemplates, history, customExercises]);
   const historyEditId = active?.historyId;
   const previousWorkouts = useMemo(() => {
     if (!historyEditId) return historyIndex;
@@ -247,10 +251,10 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
 
   // Store deadlines once. Ticking clocks never trigger database writes.
   const snapshot = useMemo(() => ({
-    templates: programTemplates, goals: strengthGoals, history, muted: soundMuted,
+    exercises: customExercises, templates: programTemplates, goals: strengthGoals, history, muted: soundMuted,
     draft: active === initial.draft?.active && rest === initial.draft?.rest
       ? initial.draft : active ? { active, editingTemplate, rest } : null,
-  }), [programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
+  }), [customExercises, programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
   const { status, retry } = useCloudSave(initial, snapshot, reload);
   const startRest = exercise => {
     const time = Date.now();
@@ -263,6 +267,12 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   const flash = (text) => {
     setToast(text);
     window.setTimeout(() => setToast(''), 2200);
+  };
+
+  const createExercise = (name) => {
+    const entry = { id: makeId(), name: name.trim(), rest: 180, sets: [emptySet()] };
+    setCustomExercises(items => [...items, entry]);
+    return entry;
   };
 
   const startWorkout = (template) => {
@@ -435,7 +445,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
         <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
-              workout={active} library={library} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
+              workout={active} library={library} createExercise={createExercise} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
               programTemplates={availableTemplates} elapsed={elapsed} startRest={startRest}
               onBack={() => setSheet(historyEditId ? 'discard-history' : editingTemplate ? 'discard-template' : 'discard')}
               onFinish={historyEditId ? saveHistoryEdit : editingTemplate ? finishTemplateEdit : requestFinish}
@@ -450,7 +460,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
               historyIndex={historyIndex} items={history} templates={availableTemplates} startWorkout={startWorkout}
               editWorkout={(item) => setActive(workoutEditDraft(item))} />
           ) : (
-            <StrengthScreen library={library} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
+            <StrengthScreen library={library} createExercise={createExercise} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
               historyIndex={historyIndex} />
           )}
           {!active && <BottomNav tab={tab} setTab={setTab} />}
@@ -528,7 +538,7 @@ function TemplateCard({ template, expanded, onToggle, onStart, onOptions }) {
   </article>;
 }
 
-function WorkoutScreen({ workout, library, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
+function WorkoutScreen({ workout, library, createExercise, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const editingHistory = Boolean(workout.historyId);
   const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
@@ -627,7 +637,7 @@ function WorkoutScreen({ workout, library, editing, historyIndex, programTemplat
     }} />}
     {action?.type === 'remove' && selectedExercise && <ConfirmSheet danger title="Remove exercise?" body={selectedExercise.name}
       primary="Remove exercise" cancel="Cancel" onClose={closeAction} onPrimary={() => removeExercise(selectedExercise.id)} />}
-    {(action?.type === 'replace' || action?.type === 'add') && <ExercisePicker library={library}
+    {(action?.type === 'replace' || action?.type === 'add') && <ExercisePicker library={library} createExercise={createExercise}
       usedLifts={new Set(workout.exercises.map(liftKey))}
       replacing={selectedExercise} onClose={closeAction} onPick={pickExercise} />}
   </div>;
@@ -774,7 +784,7 @@ function HistoryCard({ item, onAnalyze, open, onToggle, onOptions, onRepeat }) {
   </article>;
 }
 
-function StrengthScreen({ library, templates, goals, setGoals, historyIndex, topbar }) {
+function StrengthScreen({ library, createExercise, templates, goals, setGoals, historyIndex, topbar }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('upper');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [analysisExercise, setAnalysisExercise] = useState(null);
@@ -829,7 +839,7 @@ function StrengthScreen({ library, templates, goals, setGoals, historyIndex, top
       </div>
       <div className="bottom-space" />
     </section>
-    {libraryOpen && !analysisExercise && <ExercisePicker library={library} analytics onPick={setAnalysisExercise} onClose={() => setLibraryOpen(false)} />}
+    {libraryOpen && !analysisExercise && <ExercisePicker library={library} createExercise={createExercise} analytics onPick={setAnalysisExercise} onClose={() => setLibraryOpen(false)} />}
     {analysisExercise && <WorkflowSheet className="exercise-analysis-sheet" title={analysisExercise.name}
       onClose={() => { setAnalysisExercise(null); setLibraryOpen(false); }}>
       <ExerciseAnalytics sessions={historyIndex.get(liftKey(analysisExercise))?.sessions ?? []}
@@ -926,8 +936,10 @@ function StickyNoteSheet({ exercise, onSave, onClose }) {
   </WorkflowSheet>;
 }
 
-function ExercisePicker({ library, usedLifts, replacing, analytics = false, onPick, onClose }) {
+function ExercisePicker({ library, createExercise, usedLifts, replacing, analytics = false, onPick, onClose }) {
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
   const [selected, setSelected] = useState(null);
   const terms = query.toLowerCase().trim().split(/\s+/);
   const results = library.filter(exercise => {
@@ -935,7 +947,28 @@ function ExercisePicker({ library, usedLifts, replacing, analytics = false, onPi
     return terms.every(term => search.includes(term));
   });
   const title = replacing ? 'Replace exercise' : 'Add exercise';
+  const cleanName = name.trim().replace(/\s+/g, ' ');
+  const duplicate = library.some(exercise => liftKey(exercise) === cleanName.toLowerCase());
+  if (creating) return <WorkflowSheet title="New exercise" onClose={() => setCreating(false)}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!cleanName || duplicate) return;
+      const exercise = createExercise(cleanName);
+      setCreating(false);
+      if (analytics) { setQuery(cleanName); setSelected(exercise); }
+      else onPick(exercise);
+    }}>
+      <label className="template-name-field"><span>EXERCISE NAME</span>
+        <input autoFocus required maxLength={100} value={name} placeholder="Exercise name"
+          onChange={event => setName(event.target.value)} />
+      </label>
+      {duplicate && <p role="alert">An exercise with this name already exists.</p>}
+      <button className="sheet-primary" disabled={!cleanName || duplicate}>{analytics ? 'Create exercise' : replacing ? 'Create and replace' : 'Create and add'}</button>
+      <button type="button" className="sheet-cancel" onClick={() => setCreating(false)}>Back to exercises</button>
+    </form>
+  </WorkflowSheet>;
   return <WorkflowSheet className="exercise-picker" title={analytics ? 'All Exercises' : title} onClose={onClose}>
+    <button className="text-button" onClick={() => { setName(query); setCreating(true); }}><Plus size={15} /> New</button>
     {replacing && <p>{replacing.name}{replacing.sets.some((set) => set.done) && ' · Replacing will remove its logged sets.'}</p>}
     <label className="exercise-search"><Search size={16} /><input type="search" aria-label="Search exercises"
       placeholder="Search exercises" value={query} onChange={(event) => setQuery(event.target.value)} /></label>

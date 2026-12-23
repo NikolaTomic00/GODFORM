@@ -54,4 +54,18 @@ test('Supabase migration, owner isolation, retries, drafts and previous sets', a
   await assert.rejects(query('insert into tracker_settings(user_id) values ($1)',[a]), /row-level security/);
   await save(0,'r1',{templates:[],goals:[]});
   assert.deepEqual((await load()).history,[]);
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../supabase/migrations/202612230001_custom_exercises.sql', import.meta.url), 'utf8'));
+  await db.exec(`set role authenticated; set app.uid = '${a}'`);
+  assert.deepEqual((await load()).exercises, []);
+  const exercises = [{ id: 'custom-row', name: 'Custom row', rest: 180, sets: [] }];
+  await save(3, 'custom1', { exercises });
+  assert.deepEqual((await load()).exercises, exercises);
+  assert.equal((await load()).history.length, 2);
+  await save(4, 'custom2', { muted: false });
+  assert.deepEqual((await load()).exercises, exercises);
+  await assert.rejects(save(5, 'invalid', { exercises: {} }));
+  assert.deepEqual((await load()).exercises, exercises);
+  await db.exec(`set app.uid = '${b}'`);
+  assert.deepEqual((await load()).exercises, []);
 });

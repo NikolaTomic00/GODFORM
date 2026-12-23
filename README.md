@@ -9,7 +9,9 @@ The app requires Supabase. For a new installation, apply
 once in the Supabase SQL Editor, enable email authentication and allow the app URL
 as a confirmation redirect. Set the two variables from [.env.example](.env.example)
 in `.env.local` or the build environment. Use only the publishable key.
-The existing Ascension project already has the schema.
+Apply migrations in filename order. Existing installations must also apply
+[`202612230001_custom_exercises.sql`](supabase/migrations/202612230001_custom_exercises.sql)
+before deploying the custom exercise UI. This adds a personal exercise library without changing existing workouts.
 
 ```bash
 npm install

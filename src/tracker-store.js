@@ -1,7 +1,8 @@
 // References are stable for unchanged collections. Send only edited workouts.
 export function changesSince(previous, next) {
   const changes = {};
-  for (const key of ['templates', 'goals', 'draft', 'muted']) {
+  for (const key of ['templates', 'goals', 'draft', 'muted', 'exercises']) {
+    if (key === 'exercises' && previous[key] === undefined && next[key]?.length === 0) continue;
     if (next[key] !== previous[key]) changes[key] = next[key];
   }
   if (previous.history !== next.history) {
