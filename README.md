@@ -20,9 +20,18 @@ npm run dev
 
 Sign up with email and password. Confirm the email if prompted and sign in.
 Supabase Auth remembers the session in IndexedDB on this browser.
-Use Profile to set a nickname or sign out. Workout data is stored only in Supabase.
-Wait for Saving to clear before closing. A pending offline change only lives
-in the open tab. The last confirmed draft resumes on the next sign-in.
+Use Profile to set a nickname or sign out. In a normal browser tab, keep the
+tab open until Supabase confirms edits.
+
+## Install on iPhone
+
+Open the HTTPS site in Safari, choose Share → Add to Home Screen, enable
+Open as Web App if offered, then tap Add. Launch ASCENSION from its icon
+and sign in online first. The production service worker caches public assets.
+The installed app also keeps an account-specific IndexedDB copy on this device.
+Pending edits retry when the app is open and connectivity returns. Wait for
+sync before switching devices or clearing site data. An expired session may
+require reconnecting. Signing out removes the local workout copy.
 
 ## Tests
 

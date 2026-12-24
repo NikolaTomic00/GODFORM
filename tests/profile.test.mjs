@@ -43,12 +43,16 @@ test('profile, remembered session, calendar filters, imported exercise analytics
   }
 
   let page;
-  function openPage(clock) {
+  function openPage(clock, installed = false, online = true) {
     page?.close();
     page = new JSDOM('<div id="root"></div>', {
       url: 'https://example.test/', runScripts: 'outside-only',
     }).window;
     Object.assign(page, { indexedDB, fetch: mockApi, Request, Response, Headers, TextEncoder, TextDecoder });
+    Object.defineProperties(page.navigator, {
+      standalone: { value: installed },
+      onLine: { value: online },
+    });
     if (clock) page.Date.now = clock;
     page.eval(app);
   }
@@ -138,7 +142,16 @@ test('profile, remembered session, calendar filters, imported exercise analytics
     assert.equal((await waitFor('[role=timer]')).textContent, '0:00');
     draft = null;
   });
-  openPage();
+  await t.test('installed app restores the last account offline without a tracker request', async () => {
+    openPage(null, true);
+    await waitFor('.profile-button');
+    const loads = () => requests.filter(path => path.endsWith('/load_tracker')).length;
+    const before = loads();
+    openPage(null, true, false);
+    assert.equal((await waitFor('.profile-button')).textContent, 'Atlas');
+    assert.equal(loads(), before);
+  });
+  openPage(null, true);
   assert.equal((await waitFor('.profile-button')).textContent, 'Atlas');
   assert.equal(logins, 1);
   find('.profile-button').click();

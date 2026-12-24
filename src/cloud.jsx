@@ -8,6 +8,9 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // Only Supabase Auth uses this store. Workout data always comes from Postgres.
 const sessions = createStore('ascension-auth', 'sessions');
+const standalone = navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches;
+const offlineStore = standalone && createStore('ascension-workouts', 'accounts');
+const offlineKey = id => url + '/' + id;
 const authStorage = {
   getItem: async name => (await get(name, sessions)) ?? null,
   setItem: (name, value) => set(name, value, sessions),
@@ -37,10 +40,37 @@ async function loadAccount() {
   return initial;
 }
 
+async function openAccount(id, forceCloud) {
+  if (!standalone) return loadAccount();
+  const key = offlineKey(id);
+  const cached = await get(key, offlineStore).catch(() => null);
+  const persist = record => set(key, record, offlineStore);
+  const restore = () => ({
+    ...cached.latest, revision: cached.revision, offline: { persist, recovery: cached },
+  });
+  if (!forceCloud && cached && (cached.pending || !navigator.onLine)) return restore();
+  try {
+    const state = await loadAccount();
+    await persist({ latest: state, saved: state, revision: state.revision }).catch(() => {});
+    return { ...state, offline: { persist, recovery: { saved: state } } };
+  } catch (error) {
+    if (!forceCloud && cached && (!navigator.onLine || /fetch|network|timeout/i.test(error.message))) return restore();
+    throw error;
+  }
+}
+
 export function useCloudSave(initial, snapshot, reload) {
   const [status, setStatus] = useState('saved');
-  const [writer] = useState(() => createWriter(initial, args => rpc('save_tracker', args), setStatus));
+  const [writer] = useState(() => createWriter(initial, args => {
+    if (standalone && !navigator.onLine) throw new Error('offline');
+    return rpc('save_tracker', args);
+  }, setStatus, initial.offline));
   useEffect(() => { writer.write(snapshot); }, [writer, snapshot]);
+  useEffect(() => {
+    if (status !== 'queued') return;
+    const timer = setInterval(() => { if (navigator.onLine) writer.retry(); }, 30000);
+    return () => clearInterval(timer);
+  }, [status, writer]);
   useEffect(() => {
     function warn(event) {
       if (!writer.isDirty()) return;
@@ -137,13 +167,14 @@ function Account({ user, App }) {
   }, []);
   useEffect(() => {
     let cancelled = false;
-    loadAccount().then(state => { if (!cancelled) setInitial(state); })
+    openAccount(user.id, attempt > 0).then(state => { if (!cancelled) setInitial(state); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [attempt]);
+  }, [attempt, user.id]);
   const logout = async () => {
     const { error } = await client.auth.signOut({ scope: 'local' });
     if (error) window.alert('Could not sign out. Please try again.');
+    else if (standalone) await del(offlineKey(user.id), offlineStore);
   };
   if (!initial) return <Gate>{failed ? <>
     <p role="alert">Could not load your workouts. Check your connection.</p>

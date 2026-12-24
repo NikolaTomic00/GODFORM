@@ -17,13 +17,27 @@ export function requestId() {
 }
 
 // One in-flight request. On network failure retry the same id before later edits.
-export function createWriter(initial, save, notify) {
-  let saved = initial;
+export function createWriter(initial, save, notify, { persist, recovery } = {}) {
+  let saved = recovery?.saved ?? initial;
   let revision = initial.revision;
   let latest = initial;
-  let pending;
+  let pending = recovery?.pending;
   let busy = false;
   let status = 'saved';
+  let durable = false;
+
+  // Keep shared references in a single IndexedDB structured clone, including
+  // the exact request id in case Postgres committed before the connection died.
+  async function checkpoint() {
+    const snapshot = latest;
+    durable = false;
+    try {
+      await persist({ saved, latest: snapshot, revision, pending });
+      if (snapshot === latest) durable = true;
+    } catch {
+      // Storage quota failures must not block online saves.
+    }
+  }
 
   function report(value) {
     status = value;
@@ -33,6 +47,7 @@ export function createWriter(initial, save, notify) {
   async function flush() {
     if (busy || status === 'conflict') return;
     busy = true;
+    let committed = false;
     try {
       while (true) {
         if (!pending) {
@@ -41,15 +56,18 @@ export function createWriter(initial, save, notify) {
           pending = { snapshot: latest, args: { expected_revision: revision, request_id: requestId(), changes } };
         }
         report('saving');
+        if (persist) await checkpoint();
         const result = await save(pending.args);
         if (result !== revision + 1) throw new Error('Unexpected revision');
         revision = result;
         saved = pending.snapshot;
         pending = null;
+        committed = true;
       }
+      if (persist && committed) void checkpoint();
       report('saved');
     } catch (error) {
-      report(error.message === 'tracker_conflict' ? 'conflict' : 'error');
+      report(error.message === 'tracker_conflict' ? 'conflict' : durable ? 'queued' : 'error');
     } finally {
       busy = false;
     }
@@ -58,6 +76,7 @@ export function createWriter(initial, save, notify) {
   return {
     write(snapshot) {
       latest = snapshot;
+      if (persist && (busy || status === 'conflict')) return checkpoint();
       return flush();
     },
     retry: flush,

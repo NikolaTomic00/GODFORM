@@ -511,6 +511,7 @@ body { overflow-x: hidden; }
 .analysis-sets th { color: #b7aa92; font-size: 9px; }
 
 @media (max-width: 860px) {
+  .save-indicator { top: env(safe-area-inset-top, 0); }
   .site-shell { min-height: 100dvh; background: #080704; }
   .site-shell::before, .ambient, .desktop-story { display: none; }
   .phone-frame { margin: 0; width: 100%; height: 100dvh; min-height: 0; max-height: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--coal); }

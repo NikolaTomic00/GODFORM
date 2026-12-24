@@ -476,6 +476,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           {!active && <BottomNav tab={tab} setTab={setTab} />}
           {rest && active && <RestDock rest={rest} now={now} setRest={setRest} />}
           {status === 'saving' && <div className="save-indicator" role="status">Saving…</div>}
+          {status === 'queued' && <div className="save-indicator" role="status">Saved on device · Sync pending</div>}
           {toast && <div className="toast"><ShieldCheck size={16} />{toast}</div>}
           {prCelebration && <PRCelebration key={prCelebration.id} achievement={prCelebration} onClose={() => setPrCelebration(null)} />}
         </div>
@@ -1011,3 +1012,7 @@ function TemplateChangesSheet({ changes, onUpdate, onFinish, onClose }) {
 }
 
 createRoot(document.getElementById('root')).render(<CloudApp App={App} />);
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline mode unavailable', error));
+}

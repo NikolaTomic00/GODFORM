@@ -50,3 +50,26 @@ test('previous reps and RIR follow the latest result for each position', () => {
   assert.deepEqual(withPrevious({}, lift.previous.get(1)), { previous: '45 kg × 10', previousRir: 2 });
   assert.equal(lift.latest.reps, '8');
 });
+
+test('standalone restart retries the original request before newer offline edits', async () => {
+  let record;
+  const persist = async state => { record = structuredClone(state); };
+  const statuses = [];
+  const writer = createWriter(initial, async () => { throw Error('offline'); },
+    status => statuses.push(status), { persist });
+  await writer.write({ ...initial, goals: [{ id: 'body-weight', start: 94 }] });
+  const id = record.pending.args.request_id;
+  await writer.write({ ...initial, goals: [{ id: 'body-weight', start: 93 }] });
+  assert.equal(statuses.at(-1), 'queued');
+  const sent = [];
+  const restored = createWriter({ ...record.latest, revision: record.revision }, async args => {
+    sent.push(args);
+    return args.expected_revision + 1;
+  }, status => statuses.push(status), { persist, recovery: record });
+  await restored.write(record.latest);
+  assert.equal(sent[0].request_id, id);
+  assert.deepEqual(sent[1].changes, { goals: [{ id: 'body-weight', start: 93 }] });
+  assert.equal(record.revision, 4);
+  assert.equal(record.pending, null);
+  assert.equal(statuses.at(-1), 'saved');
+});

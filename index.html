@@ -4,6 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#080704" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ASCENSION" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <style>
+      html { background: #000; }
+      #launch { display: none; }
+      @media (display-mode: standalone) {
+        #launch { display: grid; position: fixed; inset: 0; z-index: 9999; place-content: center;
+          justify-items: center; background: #000; color: #ffd878; font: bold 22px Georgia, serif;
+          letter-spacing: .24em; gap: 22px; animation: reveal .3s 1s forwards; }
+        #launch img { animation: rise .85s ease-out both; }
+        #launch::after { content: ''; width: 64px; height: 1px; background: linear-gradient(90deg,transparent,#ffd878,transparent); }
+        @keyframes rise { from { transform: translateY(12px) scale(.92); opacity: 0; } }
+        @keyframes reveal { to { opacity: 0; visibility: hidden; } }
+      }
+      @media (prefers-reduced-motion: reduce) { #launch { display: none; } }
+    </style>
     <meta name="description" content="ASCENSION — forge every rep." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,6 +32,7 @@
     <title>ASCENSION — Workout Tracker</title>
   </head>
   <body>
+    <div id="launch" aria-hidden="true"><img src="/icon-180.png" width="132" height="132" alt="" />ASCENSION</div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
