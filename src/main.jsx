@@ -6,6 +6,9 @@ import {
   History, LogOut, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
+import { Scale } from 'lucide-react';
+import WeightScreen from './weight-screen';
+import { weightId } from './weight';
 import { templates } from './data';
 import { CloudApp, useCloudSave } from './cloud';
 import { olympusAudio } from './audio';
@@ -211,7 +214,12 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   const [soundMuted, setSoundMuted] = useState(initial.muted);
   const [programTemplates, setProgramTemplates] = useState(initial.templates);
   const [customExercises, setCustomExercises] = useState(initial.exercises ?? []);
-  const [strengthGoals, setStrengthGoals] = useState(initial.goals);
+  const [goals, setGoals] = useState(initial.goals);
+  const weight = goals.find(goal => goal.id === weightId) ?? { id: weightId };
+  const strengthGoals = goals.filter(goal => goal.id !== weightId);
+  function saveWeight(update) {
+    setGoals([...strengthGoals, { ...weight, ...update }]);
+  }
   const [history, setHistory] = useState(initial.history);
   const historyIndex = useMemo(() => indexWorkoutHistory(history), [history]);
   const library = useMemo(() => buildLibrary(programTemplates, history, customExercises), [programTemplates, history, customExercises]);
@@ -251,10 +259,10 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
 
   // Store deadlines once. Ticking clocks never trigger database writes.
   const snapshot = useMemo(() => ({
-    exercises: customExercises, templates: programTemplates, goals: strengthGoals, history, muted: soundMuted,
+    exercises: customExercises, templates: programTemplates, goals, history, muted: soundMuted,
     draft: active === initial.draft?.active && rest === initial.draft?.rest
       ? initial.draft : active ? { active, editingTemplate, rest } : null,
-  }), [customExercises, programTemplates, strengthGoals, history, soundMuted, active, editingTemplate, rest, initial]);
+  }), [customExercises, programTemplates, goals, history, soundMuted, active, editingTemplate, rest, initial]);
   const { status, retry } = useCloudSave(initial, snapshot, reload);
   const startRest = exercise => {
     const time = Date.now();
@@ -455,12 +463,14 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           ) : tab === 'workout' ? (
             <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
+          ) : tab === 'weight' ? (
+            <WeightScreen topbar={topbar} data={weight} save={saveWeight} />
           ) : tab === 'history' ? (
             <HistoryScreen topbar={topbar}
               historyIndex={historyIndex} items={history} templates={availableTemplates} startWorkout={startWorkout}
               editWorkout={(item) => setActive(workoutEditDraft(item))} />
           ) : (
-            <StrengthScreen library={library} createExercise={createExercise} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setStrengthGoals}
+            <StrengthScreen library={library} createExercise={createExercise} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setGoals}
               historyIndex={historyIndex} />
           )}
           {!active && <BottomNav tab={tab} setTab={setTab} />}
@@ -879,6 +889,7 @@ function BottomNav({ tab, setTab }) {
     <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}><span><History size={22} /></span><small>HISTORY</small></button>
     <button className={`workout-nav ${tab === 'workout' ? 'active' : ''}`} onClick={() => setTab('workout')}><span><Dumbbell size={23} /></span><small>WORKOUT</small></button>
     <button className={tab === 'strength' ? 'active' : ''} onClick={() => setTab('strength')}><span><TrendingUp size={22} /></span><small>STRENGTH</small></button>
+    <button className={tab === 'weight' ? 'active' : ''} onClick={() => setTab('weight')}><span><Scale size={22} /></span><small>WEIGHT</small></button>
   </nav>;
 }
 

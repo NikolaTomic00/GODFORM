@@ -66,6 +66,10 @@ test('Supabase migration, owner isolation, retries, drafts and previous sets', a
   assert.deepEqual((await load()).exercises, exercises);
   await assert.rejects(save(5, 'invalid', { exercises: {} }));
   assert.deepEqual((await load()).exercises, exercises);
+  const weight = { id: 'body-weight', start: 85, target: 80, entries: { '2026-12-20': 83.5 } };
+  await save(5, 'weight', { goals: [...init.goals, weight] });
+  assert.deepEqual((await load()).goals, [...init.goals, weight]);
   await db.exec(`set app.uid = '${b}'`);
+  assert.equal((await load()).goals.some(goal => goal.id === weight.id), false);
   assert.deepEqual((await load()).exercises, []);
 });
