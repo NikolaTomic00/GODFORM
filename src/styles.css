@@ -553,3 +553,8 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .weight-stats { display: grid; grid-template-columns: repeat(3,1fr); text-align: center; }
 .weight-stats span + span { border-left: 1px solid var(--line); }
 .weight-stats b { display: block; margin-top: 5px; color: var(--ivory); font-size: 14px; }
+.calorie-card .weight-line { margin-top: 12px; font-size: 13px; }
+.calorie-card strong { font-size: 16px; white-space: nowrap; }
+.calorie-card small { display: block; color: #b7ac97; font-size: 11px; line-height: 1.5; }
+.calorie-card .weight-stats { margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); grid-template-columns: 1fr 1fr 1.25fr; }
+.calorie-card p { margin: 12px 0 6px; font-size: 12px; color: var(--gold-bright); }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Plus, Check, Trophy } from 'lucide-react';
-import { weightStats } from './weight';
+import { calorieEstimate, weightStats } from './weight';
 
 function today() {
   const date = new Date();
@@ -19,10 +19,38 @@ function Field({ label, value, onChange }) {
 }
 const parseKg = value => Number(String(value).replace(',', '.'));
 
+function Calories({ current, target, remaining }) {
+  const estimate = calorieEstimate(current, target, remaining);
+  if (!estimate) return null;
+  const { maintenance, intake, days, weekly } = estimate;
+  const eta = new Date();
+  eta.setDate(eta.getDate() + days);
+  return <section className="calorie-card">
+    <span className="eyebrow">Daily calorie estimate</span>
+    <div className="weight-line"><span>Maintenance <small>{kg(current)} × 33</small></span>
+      <strong>{maintenance.toLocaleString('en-US')} kcal</strong></div>
+    {days === 0 ? <p>Goal reached · 0 days left</p>
+      : target > current ? <p>A calorie deficit doesn’t project weight gain.</p>
+      : intake <= 0 ? <p>Check your current weight.</p>
+      : <>
+        <div className="weight-line"><span>With a 500 kcal deficit</span>
+          <strong>{intake.toLocaleString('en-US')} kcal</strong></div>
+        <div className="weight-stats">
+          <span>Weekly loss<b>≈ {kg(weekly)}</b></span>
+          <span>Time to goal<b>{days ? days + (days === 1 ? ' day' : ' days') : '—'}</b></span>
+          <span>Est. date<b>{days ? displayDate(eta) : '—'}</b></span>
+        </div>
+        {target == null && <p>Save your desired weight to see the timeline.</p>}
+        <small>Assumes a constant 500 kcal daily deficit and 7,700 kcal per kg. Actual progress varies.</small>
+      </>}
+  </section>;
+}
+
 export default function WeightScreen({ topbar, data, save }) {
   const { start, target, entries = {} } = data;
   const { days, current, change, remaining, progress } = weightStats(data);
-  const [from, setFrom] = useState(start ?? '');
+  const [editedStart, setFrom] = useState(null);
+  const from = editedStart ?? start ?? entries[days.at(-1)] ?? '';
   const [to, setTo] = useState(target ?? '');
   const [day, setDay] = useState(today);
   const [amount, setAmount] = useState(entries[day] ?? '');
@@ -57,11 +85,12 @@ export default function WeightScreen({ topbar, data, save }) {
           <div style={{width: (configured ? progress : 0) + '%'}}/>
         </div>
         <div className="weight-stats">
-          <span>Net change<b>{change > 0 ? '+' : ''}{kg(change)}</b></span>
+          <span>Net change<b>{change > 0 ? '+' : ''}{kg(configured ? change : current - entries[days.at(-1)])}</b></span>
           <span>To goal<b>{kg(remaining)}</b></span>
           <span>Weigh-ins<b>{days.length}</b></span>
         </div>
       </section>
+      <Calories current={current} target={target} remaining={remaining}/>
       <form onSubmit={e => {
         e.preventDefault();
         save({ entries: { ...entries, [day]: parseKg(amount) } });
