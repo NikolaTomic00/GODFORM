@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calorieEstimate, weightStats } from '../src/weight.js';
+import { calorieEstimate, displayDate, weightStats } from '../src/weight.js';
+
+test('estimated dates and logged days use the same local date format', () => {
+  assert.equal(displayDate(new Date(2027, 0, 5)), '5 Jan 2027');
+  assert.equal(displayDate('2027-01-05'), '5 Jan 2027');
+  assert.equal(displayDate(new Date(NaN)), '—');
+});
 
 test('backdated weight does not change the latest result', () => {
   const entries = { '2026-12-21': 82.5, '2026-12-02': 84 };

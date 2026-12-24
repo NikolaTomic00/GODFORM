@@ -1,5 +1,11 @@
 export const weightId = 'body-weight';
 
+export function displayDate(day) {
+  const date = day instanceof Date ? day : new Date(day + 'T12:00:00');
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export function calorieEstimate(current, target, remaining) {
   if (!Number.isFinite(current)) return null;
   const maintenance = Math.round(current * 33);

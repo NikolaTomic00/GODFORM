@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { Pencil, Plus, Check, Trophy } from 'lucide-react';
-import { calorieEstimate, weightStats } from './weight';
+import { calorieEstimate, displayDate, weightStats } from './weight';
 
 function today() {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-const displayDate = day => new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
 const kg = value => Number.isFinite(value) ? Number(value.toFixed(2)) + ' kg' : '—';
 
 function Field({ label, value, onChange }) {
@@ -27,13 +26,13 @@ function Calories({ current, target, remaining }) {
   eta.setDate(eta.getDate() + days);
   return <section className="calorie-card">
     <span className="eyebrow">Daily calorie estimate</span>
-    <div className="weight-line"><span>Maintenance <small>{kg(current)} × 33</small></span>
+    <div className="weight-line"><span>Maintenance</span>
       <strong>{maintenance.toLocaleString('en-US')} kcal</strong></div>
     {days === 0 ? <p>Goal reached · 0 days left</p>
       : target > current ? <p>A calorie deficit doesn’t project weight gain.</p>
       : intake <= 0 ? <p>Check your current weight.</p>
       : <>
-        <div className="weight-line"><span>With a 500 kcal deficit</span>
+        <div className="weight-line"><span>500 deficit</span>
           <strong>{intake.toLocaleString('en-US')} kcal</strong></div>
         <div className="weight-stats">
           <span>Weekly loss<b>≈ {kg(weekly)}</b></span>
