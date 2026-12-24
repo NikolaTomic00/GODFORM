@@ -18,6 +18,7 @@ import { ExerciseAnalytics } from './exercise-analytics';
 import { HistoryCalendar, workoutDay } from './history-calendar';
 import { previousWorkoutSets, strengthProgress, exerciseOrderChanged, moveExercise } from './workout-progress';
 import './styles.css';
+import { setupCaret } from './caret.mjs';
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value));
 const pad = (n) => String(n).padStart(2, '0');
@@ -1011,7 +1012,9 @@ function TemplateChangesSheet({ changes, onUpdate, onFinish, onClose }) {
   </div></div>;
 }
 
-createRoot(document.getElementById('root')).render(<CloudApp App={App} />);
+const root = document.getElementById('root');
+setupCaret(root);
+createRoot(root).render(<CloudApp App={App} />);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline mode unavailable', error));
