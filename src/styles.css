@@ -99,6 +99,15 @@ body { overflow-x: hidden; }
 .primary-button small { align-self: start; font-size: 9px; color: rgba(23,16,6,.65); font-weight: 700; letter-spacing: 0; text-transform: none; }
 .template-section { padding-top: 24px; }
 .template-stack { display: grid; gap: 13px; }
+.template-archive { margin-top: 13px; background: #15120d; border: 1px solid #45361e; border-radius: 12px; font-size: 13px; }
+.template-archive summary, .template-archive > div { display: flex; align-items: center; gap: 10px; padding: 0 14px; min-height: 46px; }
+.template-archive summary { cursor: pointer; color: var(--gold-bright); font-weight: 700; list-style: none; }
+.template-archive summary::-webkit-details-marker { display: none; }
+.template-archive summary svg:last-child, .template-archive button { margin-left: auto; }
+.template-archive[open] summary svg:last-child { transform: rotate(180deg); }
+.template-archive > div { border-top: 1px solid #45361e; padding-block: 6px; overflow-wrap: anywhere; }
+.template-archive small { display: block; margin-top: 4px; color: #b9ae98; }
+.template-archive button { min-height: 44px; flex-shrink: 0; }
 .template-card { min-height: 192px; padding: 15px; border: 1px solid rgba(239,190,86,.32); border-radius: 8px; position: relative; overflow: hidden; background-color: #12100d; background-position: center; background-size: cover; box-shadow: 0 12px 30px rgba(0,0,0,.28); transition: border-color .25s, box-shadow .25s; cursor: pointer; }
 .template-card.expanded { border-color: rgba(245,197,95,.74); box-shadow: 0 16px 38px rgba(0,0,0,.46), 0 0 24px rgba(220,156,41,.1); }
 .template-card::before { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(226,173,67,.09); pointer-events: none; }

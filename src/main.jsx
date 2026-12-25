@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft, CalendarDays, CircleUserRound, Check, Clock3, Dumbbell,
+  Archive, ArrowLeft, CalendarDays, ChevronDown, CircleUserRound, Check, Clock3, Dumbbell,
   History, LogOut, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
@@ -271,7 +271,11 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
     setRest({ total: exercise.rest, endsAt: time + exercise.rest * 1000, exercise: exercise.name });
   };
 
-  const availableTemplates = programTemplates;
+  const availableTemplates = programTemplates.filter(item => !item.archived);
+  function setArchived(id, archived) {
+    setProgramTemplates(items => items.map(item => item.id === id ? { ...item, archived } : item));
+    setTemplateAction(null);
+  }
 
   const flash = (text) => {
     setToast(text);
@@ -455,7 +459,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           {active ? (
             <WorkoutScreen
               workout={active} library={library} createExercise={createExercise} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
-              programTemplates={availableTemplates} elapsed={elapsed} startRest={startRest}
+              programTemplates={programTemplates} elapsed={elapsed} startRest={startRest}
               onBack={() => setSheet(historyEditId ? 'discard-history' : editingTemplate ? 'discard-template' : 'discard')}
               onFinish={historyEditId ? saveHistoryEdit : editingTemplate ? finishTemplateEdit : requestFinish}
               updateSet={updateSet} completeSet={completeSet} addSet={addSet} removeSet={removeSet} saveNote={saveExerciseNote}
@@ -463,6 +467,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
             />
           ) : tab === 'workout' ? (
             <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
+              archived={programTemplates.filter(item => item.archived)} onRestore={id => setArchived(id, false)}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
           ) : tab === 'weight' ? (
             <WeightScreen topbar={topbar} data={weight} save={saveWeight} />
@@ -499,6 +504,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
       {templateAction?.type === 'menu' && <OptionsSheet title={templateAction.template.name} onClose={() => setTemplateAction(null)} options={[
         { label: 'Edit Template', onClick: () => { editTemplate(templateAction.template); setTemplateAction(null); } },
         { label: 'Rename', onClick: () => setTemplateAction({ ...templateAction, type: 'rename' }) },
+        { label: 'Archive', onClick: () => setArchived(templateAction.template.id, true) },
         { label: 'Delete', danger: true, onClick: () => setTemplateAction({ ...templateAction, type: 'delete' }) },
       ]} />}
       {templateAction?.type === 'rename' && <RenameTemplateSheet template={templateAction.template}
@@ -515,7 +521,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   );
 }
 
-function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, topbar }) {
+function StartScreen({ templates, archived, onRestore, startWorkout, editTemplate, onTemplateAction, topbar }) {
   const [expanded, setExpanded] = useState(null);
   return <div className="screen start-screen">
     {topbar}
@@ -527,6 +533,15 @@ function StartScreen({ templates, startWorkout, editTemplate, onTemplateAction, 
           expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)}
           onStart={() => startWorkout(template)} onOptions={() => onTemplateAction(template)} />)}
       </div>
+      {archived.length > 0 && <details className="template-archive">
+        <summary><Archive size={16} /> Archive ({archived.length})<ChevronDown size={16} /></summary>
+        {archived.map(item => <div key={item.id}>
+          <span>{item.name}<small>{item.god} · {item.exercises.length} exercises</small></span>
+          <button className="text-button" aria-label={`Restore ${item.name}`} onClick={() => onRestore(item.id)}>
+            <RotateCcw size={14} /> Restore
+          </button>
+        </div>)}
+      </details>}
     </section>
     <section className="content-section quick-section">
       <div className="section-heading"><div><span className="kicker">Quick start</span><h3>Begin the ritual</h3></div></div>
@@ -839,7 +854,7 @@ function StrengthScreen({ library, createExercise, templates, goals, setGoals, h
       </button>
       <div className="program-selector-label"><span>CHOOSE YOUR SPLIT</span><p>Every lift. One path to ascension.</p></div>
       <div className="program-selector">
-        {templates.map((template) => <button key={template.id} className={selectedTemplateId === template.id ? 'active' : ''} onClick={() => setSelectedTemplateId(template.id)}>
+        {templates.map((template) => <button key={template.id} className={selectedTemplate.id === template.id ? 'active' : ''} onClick={() => setSelectedTemplateId(template.id)}>
           <span>{template.id === 'upper' ? 'I' : 'II'}</span><div><b>{template.name}</b><small>{template.exercises.length} lifts · {template.subtitle}</small></div><Check size={16} />
         </button>)}
       </div>
