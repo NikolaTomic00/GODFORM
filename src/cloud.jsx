@@ -20,7 +20,7 @@ const client = url && key?.startsWith('sb_publishable_') ? createClient(url, key
   auth: { persistSession: true, storage: authStorage, autoRefreshToken: true },
 }) : null;
 
-async function rpc(name, args) {
+export async function rpc(name, args) {
   const { data, error } = await client.rpc(name, args).abortSignal(AbortSignal.timeout(20000));
   if (error) throw error;
   return data;

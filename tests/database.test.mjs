@@ -19,11 +19,28 @@ test('Supabase migration, owner isolation, retries, drafts and previous sets', a
     grant usage on schema auth to authenticated;
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/202612220001_ascension.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612250001_steps.sql', import.meta.url), 'utf8'));
   const query = async (sql, args) => (await db.query(sql, args)).rows;
   const load = async () => (await query('select load_tracker() as state'))[0].state;
   const save = async (rev, id, changes) =>
     (await query('select save_tracker($1,$2,$3) as revision', [rev, id, JSON.stringify(changes)]))[0].revision;
   await db.exec('set role anon');
+  const readSteps = async () => (await query('select read_steps(current_date) as data'))[0].data;
+  await assert.rejects(readSteps, /permission denied/);
+  await db.exec(`set role authenticated; set app.uid = '${a}'`);
+  const token = (await query("select set_step_device('UTC') as token"))[0].token;
+  const submit = count => query('select send_steps($1,$2)', [token, count]);
+  await db.exec('set role anon');
+  await submit(123);
+  await submit(123);
+  await assert.rejects(submit(-1), /check constraint/);
+  await db.exec(`set role authenticated; set app.uid = '${b}'`);
+  assert.equal((await readSteps()).logs, null);
+  await db.exec(`set app.uid = '${a}'`);
+  assert.deepEqual(Object.values((await readSteps()).logs), [123]);
+  await query('select set_step_device(null)');
+  await db.exec('set role anon');
+  await assert.rejects(submit(456), /Invalid step token/);
   await assert.rejects(load, /permission denied/);
   await assert.rejects(save(0,'x',{}), /permission denied/);
   await assert.rejects(query('select * from workout_sets'), /permission denied/);

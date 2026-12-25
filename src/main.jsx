@@ -6,7 +6,8 @@ import {
   History, LogOut, MoreHorizontal, Plus, RotateCcw, Search,
   ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
-import { Scale } from 'lucide-react';
+import { Scale, Footprints } from 'lucide-react';
+import StepsScreen from './steps-screen';
 import WeightScreen from './weight-screen';
 import { weightId } from './weight';
 import { templates } from './data';
@@ -469,6 +470,8 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
             <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
               archived={programTemplates.filter(item => item.archived)} onRestore={id => setArchived(id, false)}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
+          ) : tab === 'steps' ? (
+            <StepsScreen topbar={topbar} data={weight} save={saveWeight} />
           ) : tab === 'weight' ? (
             <WeightScreen topbar={topbar} data={weight} save={saveWeight} />
           ) : tab === 'history' ? (
@@ -915,6 +918,7 @@ function BottomNav({ tab, setTab }) {
     <button className={`workout-nav ${tab === 'workout' ? 'active' : ''}`} onClick={() => setTab('workout')}><span><Dumbbell size={23} /></span><small>WORKOUT</small></button>
     <button className={tab === 'strength' ? 'active' : ''} onClick={() => setTab('strength')}><span><TrendingUp size={22} /></span><small>STRENGTH</small></button>
     <button className={tab === 'weight' ? 'active' : ''} onClick={() => setTab('weight')}><span><Scale size={22} /></span><small>WEIGHT</small></button>
+    <button className={tab === 'steps' ? 'active' : ''} onClick={() => setTab('steps')}><span><Footprints size={22} /></span><small>STEPS</small></button>
   </nav>;
 }
 
