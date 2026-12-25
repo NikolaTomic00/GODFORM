@@ -448,7 +448,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           <span className="eyebrow"><Sparkles size={14} /> The divine training log</span>
           <h1>FORGE<br /><em>YOUR</em><br />LEGEND.</h1>
           <p>Every rep is a vote for the god you are becoming.</p>
-          <div className="story-stats"><span><b>2</b> Sacred splits</span><i /><span><b>25</b> Total sets</span></div>
+          <div className="story-stats"><span><b>{availableTemplates.length}</b> Sacred splits</span><i /><span><b>{availableTemplates.reduce((sum, template) => sum + templateSetCount(template), 0)}</b> Total sets</span></div>
         </div>
         <p className="desktop-note">Designed for the ritual. Built for the result.</p>
       </aside>
@@ -529,7 +529,7 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
     <section className="content-section template-section">
       <div className="section-heading"><div><span className="kicker">Your program</span><h3>Sacred templates</h3></div><button className="text-button" onClick={() => editTemplate()}><Plus size={15} /> New</button></div>
       <div className="template-stack">
-        {templates.map((template, index) => <TemplateCard key={template.id} template={template} artIndex={index % 2}
+        {templates.map((template, index) => <TemplateCard key={template.id} template={template} artIndex={index}
           expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)}
           onStart={() => startWorkout(template)} onOptions={() => onTemplateAction(template)} />)}
       </div>
@@ -537,7 +537,7 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
         <summary><Archive size={16} /> Archive ({archived.length})<ChevronDown size={16} /></summary>
         <div className="template-stack">
           {archived.map((template, index) => <div key={template.id}>
-            <TemplateCard template={template} artIndex={index % 2}
+            <TemplateCard template={template} artIndex={index}
               expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)} />
             <button className="restore-template" aria-label={`Restore ${template.name}`} onClick={() => onRestore(template.id)}>
               <RotateCcw size={16} /> Restore
@@ -554,9 +554,13 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
   </div>;
 }
 
+function templateSetCount(template) {
+  return template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+}
+
 function TemplateCard({ template, artIndex, expanded, onToggle, onStart, onOptions }) {
-  const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
-  return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
+  const setCount = templateSetCount(template);
+  return <article className={`template-card template-${artIndex % 4} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
     <div className="template-top"><span className="protocol">{template.god}</span>
       {onOptions && <button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button>}</div>

@@ -114,6 +114,8 @@ body { overflow-x: hidden; }
 .template-card::before { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(226,173,67,.09); pointer-events: none; }
 .template-0 { background-image: url('/mythical-beast-slayer-v2.png'); background-position: 58% center; }
 .template-1 { background-image: url('/titan-chainbreaker.png'); background-position: 60% center; }
+.template-2 { background-image: url('/immortal-berserker.png'); background-position: 65% center; }
+.template-3 { background-image: url('/divine-executioner.png'); background-position: 65% center; }
 .template-card.expanded { background-image: linear-gradient(180deg, rgba(7,6,4,.48), rgba(7,6,4,.76)), url('/olympus-path.png'); background-position: center top; background-size: cover; }
 .card-art { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,8,5,.97) 0%, rgba(10,8,5,.74) 42%, rgba(10,8,5,.08) 100%), linear-gradient(0deg, #12100d 0, transparent 62%); }
 .template-top, .template-main, .exercise-preview, .template-meta, .template-exercise-list, .template-start-expanded { position: relative; z-index: 1; }
