@@ -535,12 +535,11 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
       </div>
       {archived.length > 0 && <details className="template-archive">
         <summary><Archive size={16} /> Archive ({archived.length})<ChevronDown size={16} /></summary>
-        {archived.map(item => <div key={item.id}>
-          <span>{item.name}<small>{item.god} · {item.exercises.length} exercises</small></span>
-          <button className="text-button" aria-label={`Restore ${item.name}`} onClick={() => onRestore(item.id)}>
-            <RotateCcw size={14} /> Restore
-          </button>
-        </div>)}
+        <div className="template-stack">
+          {archived.map((template, index) => <TemplateCard key={template.id} template={template} artIndex={index % 2}
+            expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)}
+            onRestore={() => onRestore(template.id)} />)}
+        </div>
       </details>}
     </section>
     <section className="content-section quick-section">
@@ -551,16 +550,19 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
   </div>;
 }
 
-function TemplateCard({ template, artIndex, expanded, onToggle, onStart, onOptions }) {
+function TemplateCard({ template, artIndex, expanded, onToggle, onStart, onOptions, onRestore }) {
   const setCount = template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   return <article className={`template-card template-${artIndex} ${expanded ? 'expanded' : ''}`} onClick={onToggle}>
     <div className="card-art" />
-    <div className="template-top"><span className="protocol">{template.god}</span><button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button></div>
+    <div className="template-top"><span className="protocol">{template.god}</span>
+      {onRestore ? <button className="text-button" aria-label={`Restore ${template.name}`} onClick={event => { event.stopPropagation(); onRestore(); }}>
+        <RotateCcw size={14} /> Restore
+      </button> : <button className="mini-more" aria-label={`Options for ${template.name}`} onClick={(e) => { e.stopPropagation(); onOptions(); }}><MoreHorizontal size={17} /></button>}</div>
     <div className="template-main"><div><h4>{template.name}</h4><p>{template.quote}</p></div></div>
     {!expanded && <div className="exercise-preview">{template.exercises.slice(0, 3).map((ex) => ex.name).join('  ·  ')} {template.exercises.length > 3 && <span>+{template.exercises.length - 3}</span>}</div>}
     {expanded && <div className="template-exercise-list" onClick={(event) => event.stopPropagation()}>{template.exercises.map((exercise, exerciseIndex) => <div key={exercise.id}><b>{String(exerciseIndex + 1).padStart(2, '0')}</b><span>{exercise.name}</span><small>{exercise.sets.length}×</small></div>)}</div>}
-    <div className="template-meta"><span><Dumbbell size={14} />{setCount} sets</span><span><Clock3 size={14} />~55 min</span><button onClick={(event) => { event.stopPropagation(); onStart(); }}>BEGIN <span>→</span></button></div>
-    {expanded && <button className="template-start-expanded" onClick={(event) => { event.stopPropagation(); onStart(); }}><Dumbbell size={16} /><span>ENTER THE ARENA</span><small>Start this workout</small></button>}
+    <div className="template-meta"><span><Dumbbell size={14} />{setCount} sets</span><span><Clock3 size={14} />~55 min</span>{onStart && <button onClick={(event) => { event.stopPropagation(); onStart(); }}>BEGIN <span>→</span></button>}</div>
+    {expanded && onStart && <button className="template-start-expanded" onClick={(event) => { event.stopPropagation(); onStart(); }}><Dumbbell size={16} /><span>ENTER THE ARENA</span><small>Start this workout</small></button>}
   </article>;
 }
 
