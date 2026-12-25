@@ -106,7 +106,8 @@ body { overflow-x: hidden; }
 .template-archive summary svg:last-child { margin-left: auto; }
 .template-archive[open] summary svg:last-child { transform: rotate(180deg); }
 .template-archive > .template-stack { padding: 0 8px 8px; }
-.template-archive button { min-height: 44px; flex-shrink: 0; }
+.restore-template { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 6px; border: 1px solid var(--gold-dark); border-radius: 8px; background: #302410; color: var(--gold-bright); font-size: 13px; font-weight: 800; }
+.restore-template:hover, .restore-template:focus-visible { background: #483417; border-color: var(--gold); }
 .template-card { min-height: 192px; padding: 15px; border: 1px solid rgba(239,190,86,.32); border-radius: 8px; position: relative; overflow: hidden; background-color: #12100d; background-position: center; background-size: cover; box-shadow: 0 12px 30px rgba(0,0,0,.28); transition: border-color .25s, box-shadow .25s; cursor: pointer; }
 .template-card.expanded { border-color: rgba(245,197,95,.74); box-shadow: 0 16px 38px rgba(0,0,0,.46), 0 0 24px rgba(220,156,41,.1); }
 .template-card::before { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(226,173,67,.09); pointer-events: none; }
