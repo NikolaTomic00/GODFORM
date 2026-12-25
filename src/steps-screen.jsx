@@ -1,10 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Flame, Footprints } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Footprints, Pencil, Zap } from 'lucide-react';
 import { weightStats } from './weight';
 import { PhoneSync, usePhoneSteps } from './iphone-steps';
 
 const dayKey = date => date.toLocaleDateString('sv-SE');
 const format = value => value.toLocaleString('en-US');
+
+function StepGoal({ total, goal, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const reached = total >= goal;
+  const percent = Math.min(100, (total ?? 0) / goal * 100);
+  return <section className={`step-goal ${reached ? 'conquered' : ''}`}>
+    {reached && <img src="/zeus-pr-mascot.png" alt="Zeus celebrating your step goal" />}
+    <button className="goal-edit" onClick={() => setEditing(true)}>
+      Daily goal · {format(goal)} <Pencil size={13} />
+    </button>
+    {editing && <form className="goal-form" onSubmit={event => {
+      event.preventDefault();
+      onSave(event.currentTarget.elements.goal.valueAsNumber);
+      setEditing(false);
+    }}>
+      <input autoFocus aria-label="Daily step goal" name="goal" type="number" inputMode="numeric"
+        required min="1" max="999999" defaultValue={goal} />
+      <button>Save</button>
+      <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+    </form>}
+    <strong aria-live="polite">{reached ? 'Olympus conquered' : `${format(goal - (total ?? 0))} steps left`}</strong>
+    {reached && <p>Even Zeus stands in awe.</p>}
+    <div className="bolt-track" role="progressbar" aria-label="Daily steps" aria-valuemin={0}
+      aria-valuemax={goal} aria-valuenow={Math.min(total ?? 0, goal)}>
+      <div style={{ width: percent + '%' }}><Zap size={25} fill="currentColor" /></div>
+    </div>
+    <div className="goal-caption">
+      <span>{reached ? (total > goal ? '+' + format(total - goal) + ' beyond goal' : 'Goal reached') :
+        percent >= 75 ? 'The summit is close' : percent >= 50 ? 'Halfway to Olympus' : 'Ascend Olympus'}</span>
+      <b>{Math.floor(percent)}%</b>
+    </div>
+  </section>;
+}
 
 function StepChart({ readings }) {
   const total = readings.at(-1)?.[1] ?? 0;
@@ -77,8 +110,10 @@ export default function StepsScreen({ topbar, data, save }) {
   const readings = Object.entries(logs).sort(([a], [b]) => a.localeCompare(b));
   const total = readings.at(-1)?.[1];
   const { current } = weightStats(data);
-  // Level walking, 0.70 m per step and 0.5 active kcal per kg per km.
-  const calories = Math.round(total * 0.0007 * current * 0.5);
+  const goalDay = Object.keys(data.stepGoals ?? {}).filter(key => key <= day).sort().at(-1);
+  const goal = data.stepGoals?.[goalDay] ?? 10000;
+  // Estimate 2.7 kcal per pound for 10,000 steps, independent of the chosen goal.
+  const calories = Math.round(current * 2.2 * 2.7 * total / 10000);
   function move(days) {
     const next = new Date(date);
     next.setDate(next.getDate() + days);
@@ -99,6 +134,8 @@ export default function StepsScreen({ topbar, data, save }) {
       </p>
     </section>
     <div className="weight-content">
+      <StepGoal key={'goal-' + day} total={total} goal={goal}
+        onSave={value => save({ stepGoals: { ...data.stepGoals, [day]: value } })} />
       <section>
         <span className="eyebrow">Daily progress</span>
         <StepChart readings={readings} />

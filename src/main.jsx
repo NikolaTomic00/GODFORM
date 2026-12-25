@@ -915,8 +915,8 @@ function StrengthGoalCard({ goal, index, updateGoal }) {
 function BottomNav({ tab, setTab }) {
   return <nav className="bottom-nav">
     <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}><span><History size={22} /></span><small>HISTORY</small></button>
-    <button className={`workout-nav ${tab === 'workout' ? 'active' : ''}`} onClick={() => setTab('workout')}><span><Dumbbell size={23} /></span><small>WORKOUT</small></button>
     <button className={tab === 'strength' ? 'active' : ''} onClick={() => setTab('strength')}><span><TrendingUp size={22} /></span><small>STRENGTH</small></button>
+    <button className={`workout-nav ${tab === 'workout' ? 'active' : ''}`} onClick={() => setTab('workout')}><span><Dumbbell size={23} /></span><small>WORKOUT</small></button>
     <button className={tab === 'weight' ? 'active' : ''} onClick={() => setTab('weight')}><span><Scale size={22} /></span><small>WEIGHT</small></button>
     <button className={tab === 'steps' ? 'active' : ''} onClick={() => setTab('steps')}><span><Footprints size={22} /></span><small>STEPS</small></button>
   </nav>;
