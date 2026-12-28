@@ -165,7 +165,7 @@ export default function WeightScreen({ topbar, data, save }) {
             </span>
           </div>
         </section>
-        {topbar && <Calories current={current} target={target} remaining={remaining} />}
+        <Calories current={current} target={target} remaining={remaining} />
         <form
           onSubmit={(e) => {
             e.preventDefault();

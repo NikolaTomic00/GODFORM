@@ -282,7 +282,7 @@ function Editor({ meal, save, close, remove }) {
   );
 }
 
-export default function Nutrition({ topbar, data, save }) {
+export default function Nutrition({ topbar, data, save, Sheet }) {
   const [day, setDay] = useState(today);
   const [edit, setEdit] = useState(null);
   const [weight, setWeight] = useState(false);
@@ -311,6 +311,12 @@ export default function Nutrition({ topbar, data, save }) {
     <div className="screen strength-screen weight-screen steps-screen nutrition">
       {topbar}
       <section className="strength-hero">
+        <div className="food-row weight-summary">
+          <strong>Weight · {current ?? "—"} kg</strong>
+          <button onClick={() => setWeight(true)} aria-haspopup="dialog">
+            Log weight
+          </button>
+        </div>
         <div className="step-date">
           <button
             disabled={edit !== null}
@@ -414,14 +420,12 @@ export default function Nutrition({ topbar, data, save }) {
             }
           />
         )}
-        <section className="food-row">
-          <span>Body weight · {current ?? "—"} kg</span>
-          <button onClick={() => setWeight(!weight)}>
-            {weight ? "Close" : "Log weight"}
-          </button>
-        </section>
       </div>
-      {weight && <WeightScreen data={data} save={save} />}
+      {weight && (
+        <Sheet title="Weight" className="weight-sheet" onClose={() => setWeight(false)}>
+          <WeightScreen data={data} save={save} />
+        </Sheet>
+      )}
     </div>
   );
 }

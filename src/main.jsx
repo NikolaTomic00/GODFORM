@@ -461,7 +461,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           ) : tab === 'steps' ? (
             <StepsScreen topbar={topbar} data={weight} save={saveWeight} />
           ) : tab === 'weight' ? (
-            <Nutrition topbar={topbar} data={weight} save={saveWeight} />
+            <Nutrition topbar={topbar} data={weight} save={saveWeight} Sheet={WorkflowSheet} />
           ) : tab === 'history' ? (
             <HistoryScreen topbar={topbar}
               historyIndex={historyIndex} items={history} archived={programTemplates.filter(item => item.archived)} templates={availableTemplates} startWorkout={startWorkout}

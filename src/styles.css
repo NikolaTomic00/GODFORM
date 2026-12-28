@@ -777,7 +777,12 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .recap-lift span { display: inline-block; margin: 6px 10px 0 0; color: #93dda5; font-size: 11px; }
 .recap footer { padding: 12px 17px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 
-.nutrition > .screen { position: static; overflow: visible; padding-bottom: 0; }
+.nutrition .weight-summary { margin: -20px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.weight-sheet > .screen { position: static; overflow: visible; padding-bottom: 0; text-align: left; }
+.weight-sheet .strength-hero h2 { font: 900 37px/.87 Cinzel; margin: 12px 0 8px; }
+.weight-sheet .strength-hero p { margin: 0; }
+.weight-sheet .strength-hero { padding-top: 28px; min-height: 155px; }
+.weight-sheet .weight-content { padding: 12px 0 0; }
 .nutrition .strength-hero h2 small { font-size: 20px; }
 .nutrition .weight-content { grid-template-columns: minmax(0,1fr); padding-bottom: 14px; }
 .food-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
