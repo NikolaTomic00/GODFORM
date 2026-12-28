@@ -778,7 +778,26 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .recap footer { padding: 12px 17px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 
 .nutrition .weight-summary { margin: -20px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.weight-sheet > .screen { position: static; overflow: visible; padding-bottom: 0; text-align: left; }
+.modal-backdrop:has(> .weight-sheet) {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+}
+.modal-backdrop .weight-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.weight-sheet .workflow-heading { flex: none; }
+.weight-sheet > .screen {
+  position: static;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 0;
+  text-align: left;
+}
 .weight-sheet .strength-hero h2 { font: 900 37px/.87 Cinzel; margin: 12px 0 8px; }
 .weight-sheet .strength-hero p { margin: 0; }
 .weight-sheet .strength-hero { padding-top: 28px; min-height: 155px; }
