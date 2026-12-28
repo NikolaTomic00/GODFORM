@@ -360,8 +360,8 @@ body { overflow-x: hidden; }
 .exercise-note { width: calc(100% - 26px); margin: 0 13px 13px; padding: 10px 13px; display: flex; align-items: center; gap: 10px; border: 0; background: rgba(203,144,29,.09); border-left: 3px solid var(--gold); color: #cdbd9c; font-size: 12px; text-align: left; }
 .exercise-note svg { color: var(--gold); flex: 0 0 auto; }
 .exercise-note span { white-space: pre-wrap; overflow-wrap: anywhere; }
-.set-table { border-top: 1px solid rgba(255,255,255,.08); border-bottom: 1px solid rgba(255,255,255,.08); padding: 5px 9px 8px; background: transparent; }
-.set-row { position: relative; display: grid; grid-template-columns: 38px minmax(68px, 1fr) minmax(72px, 82px) minmax(72px, 82px) 22px; gap: 4px; align-items: center; min-height: 52px; }
+.set-table { container-type: inline-size; border-top: 1px solid rgba(255,255,255,.08); border-bottom: 1px solid rgba(255,255,255,.08); padding: 5px 9px 8px; background: transparent; }
+.set-row { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) min(30%, 110px) min(26%, 98px) 22px; gap: 4px; align-items: center; min-height: 52px; }
 .set-labels { min-height: 34px; color: #8a8173; font-size: 9px; letter-spacing: .12em; font-weight: 900; }
 .set-labels span:not(:nth-child(2)) { text-align: center; }
 .set-entry { position: relative; border-top: 1px solid rgba(255,255,255,.035); }
@@ -372,14 +372,26 @@ body { overflow-x: hidden; }
 .previous > small { flex: 0 0 auto; color: #6f675b; font-size: 7px; font-weight: 800; letter-spacing: .03em; }
 .set-delete { width: 21px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #655f56; display: grid; place-items: center; transition: color .16s, background .16s; }
 .set-delete:hover, .set-delete:focus-visible { color: #d88a7e; background: rgba(177,66,52,.12); outline: 0; }
-/* Avoid iOS focus zoom while keeping the compact stepper dimensions. */
-.set-row input { width: 133.333%; min-width: 0; height: 133.333%; place-self: center; transform: scale(.75); padding: 0; text-align: center; color: var(--ivory); font-size: 16px; font-weight: 800; background: transparent; border: 0; outline: 0; }
+/* Keep the native input at 16px to avoid iOS focus zoom. */
+.set-row input { width: 100%; min-width: 0; height: 100%; padding: 0; text-align: center; color: var(--ivory); font-size: 16px; font-weight: 800; background: transparent; border: 0; outline: 0; }
 .set-row input:focus { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(226,173,67,.1); }
 .stepper-control { height: 36px; display: grid; grid-template-columns: 20px minmax(25px, 1fr) 20px; align-items: center; border: 1px solid rgba(226,173,67,.28); border-radius: 4px; overflow: hidden; background: rgba(22,19,14,.78); }
 .stepper-control button { height: 100%; padding: 0; border: 0; background: rgba(226,173,67,.08); color: var(--gold); font-size: 15px; display: grid; place-items: center; }
 .stepper-control button:active { background: rgba(226,173,67,.2); color: var(--gold-bright); }
 .stepper-control strong { text-align: center; color: var(--gold-bright); font: 800 12px Cinzel; }
-.kg-stepper { grid-template-columns: 20px minmax(35px, 1fr) 20px; }
+.set-row .stepper-control {
+  --button-width: clamp(20px, 8cqi, 30px);
+  height: 42px;
+  grid-template-columns: var(--button-width) minmax(0, 1fr) var(--button-width);
+}
+.set-row .stepper-control button { font-size: 20px; font-weight: 600; }
+@container (max-width: 339px) {
+  .set-row { grid-template-columns: 32px minmax(0, 1fr) 30% 25% 21px; gap: 3px; }
+  .set-number { width: 32px; }
+  .set-row .kg-stepper { --button-width: clamp(19px, calc(15cqi - 22px), 26px); }
+  .set-row input { width: 114.28%; transform: scale(.875); place-self: center; }
+  .previous > span { white-space: normal; }
+}
 .set-actions-row { display: grid; grid-template-columns: 30% 1fr; gap: 7px; align-items: stretch; padding-top: 5px; }
 .rir-inline { min-width: 0; display: grid; grid-template-columns: 27px 1fr; gap: 4px; align-items: center; }
 .rir-inline > span { color: var(--gold); font-size: 8px; font-weight: 900; letter-spacing: .1em; text-align: center; }
@@ -664,3 +676,52 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .calorie-card small { display: block; color: #b7ac97; font-size: 11px; line-height: 1.5; }
 .calorie-card .weight-stats { margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); grid-template-columns: 1fr 1fr 1.25fr; }
 .calorie-card p { margin: 12px 0 6px; font-size: 12px; color: var(--gold-bright); }
+
+.archive-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.delete-template { color: #ffa59a; border-color: #753d36; background: #311c19; }
+.delete-template:is(:hover, :focus-visible) { background: #46211d; border-color: #ba6257; }
+
+/* Keep dialogs inside the portion of the screen above the software keyboard. */
+.modal-backdrop {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  height: var(--visible-height, 100dvh);
+  grid-template-rows: minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.modal-backdrop .confirm-sheet {
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.workflow-sheet:has(input, textarea) {
+  align-self: center;
+  width: min(430px, calc(100% - 20px));
+  border-bottom: 1px solid rgba(226,173,67,.28);
+  border-radius: 18px;
+  padding: 12px 16px;
+  animation: fade .15s both;
+}
+.workflow-sheet:has(input, textarea) .sheet-handle { display: none; }
+.workflow-sheet:has(input, textarea) .workflow-heading { margin-bottom: 8px; }
+.sticky-editor textarea { height: clamp(80px, calc(var(--visible-height, 100dvh) * .3), 160px); }
+.workflow-sheet.exercise-picker { height: min(660px, calc(100% - 16px)); }
+.exercise-picker > :not(.exercise-picker-list) { flex-shrink: 0; }
+.exercise-picker > p { margin-bottom: 6px; }
+.exercise-picker-list {
+  flex: 1 1 auto;
+  min-height: 52px;
+  max-height: none;
+  align-content: start;
+  margin: 8px 0;
+  padding-bottom: 4px;
+}
+.exercise-picker-list span { overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .screen:has(input:focus, textarea:focus)::after {
+    content: "";
+    display: block;
+    height: var(--keyboard-space, 0px);
+  }
+  .screen :is(input, textarea):focus { font-size: max(16px, 1rem); }
+}

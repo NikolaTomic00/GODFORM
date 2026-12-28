@@ -1,10 +1,11 @@
+import { exerciseNotes, storeNote } from './exercise-notes.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import {
   Archive, ArrowLeft, CalendarDays, ChevronDown, CircleUserRound, Check, Clock3, Dumbbell,
   History, LogOut, MoreHorizontal, Plus, RotateCcw, Search,
-  ShieldCheck, Sparkles, Target, TimerReset, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
+  ShieldCheck, Sparkles, Target, TimerReset, Trash2, TrendingUp, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
 import { Scale, Footprints } from 'lucide-react';
 import StepsScreen from './steps-screen';
@@ -224,6 +225,12 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   }
   const [history, setHistory] = useState(initial.history);
   const historyIndex = useMemo(() => indexWorkoutHistory(history), [history]);
+  const notes = useMemo(() => exerciseNotes(customExercises, programTemplates, history),
+    [customExercises, programTemplates, history]);
+  const withNotes = template => ({
+    ...template,
+    exercises: template.exercises.map(ex => ({ ...ex, note: notes.get(liftKey(ex)) ?? '' })),
+  });
   const library = useMemo(() => buildLibrary(programTemplates, history, customExercises), [programTemplates, history, customExercises]);
   const historyEditId = active?.historyId;
   const previousWorkouts = useMemo(() => {
@@ -294,18 +301,22 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
     olympusAudio.playStart();
     const startedAt = Date.now();
     setNow(startedAt);
-    setActive({ ...prepareWorkout(source, historyIndex), startedAt }); setRest(null); setSheet(null);
+    setActive({ ...prepareWorkout(withNotes(source), historyIndex), startedAt }); setRest(null); setSheet(null);
   };
 
   const editTemplate = (template) => {
     setEditingTemplate(true);
-    setActive(deepClone(template ?? {
+    setActive(deepClone(template ? withNotes(template) : {
       id: makeId(), name: 'NEW TEMPLATE', god: 'FORGED RITUAL', quote: '', exercises: [],
     }));
   };
 
   const finishTemplateEdit = () => {
-    const updated = saveTemplate(active, active.exercises);
+    const { pendingNotes = [], ...template } = active;
+    const updated = saveTemplate(template, active.exercises);
+    setCustomExercises(entries => pendingNotes.reduce((items, ex) =>
+      updated.exercises.some(item => liftKey(item) === liftKey(ex))
+        ? storeNote(items, ex, ex.stickyNote) : items, entries));
     setProgramTemplates((items) => items.some((item) => item.id === updated.id)
       ? items.map((item) => item.id === updated.id ? updated : item)
       : [...items, updated]);
@@ -376,14 +387,14 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   }));
 
   const saveExerciseNote = (exerciseId, note) => {
-    const applyNote = (exercises) => exercises.map((exercise) =>
-      exercise.id === exerciseId ? { ...exercise, note } : exercise);
-    setActive((workout) => ({ ...workout, exercises: applyNote(workout.exercises) }));
-    const templateId = active._templateSnapshot?.id;
-    if (!editingTemplate && templateId) {
-      setProgramTemplates((items) => items.map((template) => template.id === templateId
-        ? { ...template, exercises: applyNote(template.exercises) }
-        : template));
+    const target = active.exercises.find(ex => ex.id === exerciseId);
+    setActive(workout => ({
+      ...workout,
+      ...(editingTemplate && { pendingNotes: storeNote(workout.pendingNotes ?? [], target, note) }),
+      exercises: workout.exercises.map(ex => liftKey(ex) === liftKey(target) ? { ...ex, note } : ex),
+    }));
+    if (!editingTemplate && !historyEditId) {
+      setCustomExercises(entries => storeNote(entries, target, note));
     }
   };
 
@@ -459,7 +470,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
         <div className={`app-screen ${active ? 'workout-active' : ''}`}>
           {active ? (
             <WorkoutScreen
-              workout={active} library={library} createExercise={createExercise} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
+              workout={active} notes={notes} library={library} createExercise={createExercise} editing={editingTemplate || Boolean(historyEditId)} historyIndex={previousWorkouts}
               programTemplates={programTemplates} elapsed={elapsed} startRest={startRest}
               onBack={() => setSheet(historyEditId ? 'discard-history' : editingTemplate ? 'discard-template' : 'discard')}
               onFinish={historyEditId ? saveHistoryEdit : editingTemplate ? finishTemplateEdit : requestFinish}
@@ -469,6 +480,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           ) : tab === 'workout' ? (
             <StartScreen topbar={topbar} templates={availableTemplates} startWorkout={startWorkout} editTemplate={editTemplate}
               archived={programTemplates.filter(item => item.archived)} onRestore={id => setArchived(id, false)}
+              onDelete={template => setTemplateAction({ type: 'delete', template })}
               onTemplateAction={(template) => setTemplateAction({ type: 'menu', template })} />
           ) : tab === 'steps' ? (
             <StepsScreen topbar={topbar} data={weight} save={saveWeight} />
@@ -515,7 +527,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
           setProgramTemplates((items) => items.map((item) => item.id === templateAction.template.id ? { ...item, name, god } : item));
           setTemplateAction(null);
         }} />}
-      {templateAction?.type === 'delete' && <ConfirmSheet danger title="Delete template?" body={templateAction.template.name}
+      {templateAction?.type === 'delete' && <ConfirmSheet danger title="Permanently delete template?" body={templateAction.template.name}
         primary="Delete template" cancel="Cancel" onClose={() => setTemplateAction(null)} onPrimary={() => {
           setProgramTemplates((items) => items.filter((item) => item.id !== templateAction.template.id));
           setTemplateAction(null);
@@ -524,7 +536,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   );
 }
 
-function StartScreen({ templates, archived, onRestore, startWorkout, editTemplate, onTemplateAction, topbar }) {
+function StartScreen({ templates, archived, onRestore, onDelete, startWorkout, editTemplate, onTemplateAction, topbar }) {
   const [expanded, setExpanded] = useState(null);
   return <div className="screen start-screen">
     {topbar}
@@ -542,9 +554,14 @@ function StartScreen({ templates, archived, onRestore, startWorkout, editTemplat
           {archived.map((template, index) => <div key={template.id}>
             <TemplateCard template={template} artIndex={index}
               expanded={expanded === template.id} onToggle={() => setExpanded(expanded === template.id ? null : template.id)} />
-            <button className="restore-template" aria-label={`Restore ${template.name}`} onClick={() => onRestore(template.id)}>
-              <RotateCcw size={16} /> Restore
-            </button>
+            <div className="archive-actions">
+              <button className="restore-template" aria-label={`Restore ${template.name}`} onClick={() => onRestore(template.id)}>
+                <RotateCcw size={16} /> Restore
+              </button>
+              <button className="restore-template delete-template" aria-label={`Delete ${template.name}`} onClick={() => onDelete(template)}>
+                <Trash2 size={16} /> Delete
+              </button>
+            </div>
           </div>)}
         </div>
       </details>}
@@ -575,7 +592,7 @@ function TemplateCard({ template, artIndex, expanded, onToggle, onStart, onOptio
   </article>;
 }
 
-function WorkoutScreen({ workout, library, createExercise, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
+function WorkoutScreen({ workout, notes, library, createExercise, editing, historyIndex, programTemplates, elapsed, startRest, onBack, onFinish, updateSet, completeSet, addSet, removeSet, saveNote, setActive, soundMuted, onToggleSound }) {
   const [action, setAction] = useState(null);
   const editingHistory = Boolean(workout.historyId);
   const invalidHistoryEdit = editingHistory && !canSaveWorkoutEdit(workout);
@@ -592,7 +609,7 @@ function WorkoutScreen({ workout, library, createExercise, editing, historyIndex
     const sets = (plan.length ? plan : [undefined]).map((set) => ({
       ...emptySet(), kg: set?.kg ?? '', reps: set?.reps ?? '', type: set?.type ?? 'W', rir: set?.rir ?? 0,
     }));
-    const exercise = { id: makeId(), name: entry.name, note: programExercise.note, rest: programExercise.rest, sets };
+    const exercise = { id: makeId(), name: entry.name, note: workout.pendingNotes?.find(ex => liftKey(ex) === key)?.stickyNote ?? notes.get(key) ?? '', rest: programExercise.rest, sets };
     setActive((current) => ({
       ...current,
       exercises: selectedExercise
@@ -964,7 +981,7 @@ function RenameTemplateSheet({ template, onSave, onClose }) {
 
 function StickyNoteSheet({ exercise, onSave, onClose }) {
   const [note, setNote] = useState(exercise.note ?? '');
-  return <WorkflowSheet title="Sticky note" onClose={onClose}>
+  return <WorkflowSheet className="sticky-editor" title="Sticky note" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); onSave(note.trim()); }}>
       <label className="template-name-field"><span>{exercise.name}</span>
         <textarea autoFocus value={note} placeholder="Add a reminder for next time" onChange={(event) => setNote(event.target.value)} />
@@ -1011,7 +1028,7 @@ function ExercisePicker({ library, createExercise, usedLifts, replacing, analyti
     {replacing && <p>{replacing.name}{replacing.sets.some((set) => set.done) && ' · Replacing will remove its logged sets.'}</p>}
     <label className="exercise-search"><Search size={16} /><input type="search" aria-label="Search exercises"
       placeholder="Search exercises" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-    <div className="exercise-picker-list">
+    <div className="exercise-picker-list" key={query}>
       {results.map((exercise) => {
         const used = usedLifts?.has(liftKey(exercise));
         return <button key={exercise.id} aria-pressed={selected === exercise} disabled={used}
@@ -1041,6 +1058,25 @@ function TemplateChangesSheet({ changes, onUpdate, onFinish, onClose }) {
 
 const root = document.getElementById('root');
 setupCaret(root);
+// iOS pans the visual viewport independently of the fixed layout when typing.
+const viewport = window.visualViewport;
+if (viewport) {
+  const style = document.documentElement.style;
+  let frame;
+  function updateViewport() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      style.setProperty('--visible-top', viewport.offsetTop + 'px');
+      style.setProperty('--visible-height', viewport.height + 'px');
+      style.setProperty('--keyboard-space', Math.max(0, window.innerHeight - viewport.height) + 'px');
+    });
+  }
+  viewport.addEventListener('resize', updateViewport);
+  viewport.addEventListener('scroll', updateViewport);
+  window.addEventListener('resize', updateViewport);
+  updateViewport();
+}
+
 createRoot(root).render(<CloudApp App={App} />);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

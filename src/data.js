@@ -28,7 +28,7 @@ export const lowerExercises = [
 const toExercise = ([name, count, kg, reps], index) => ({
   id: `${name}-${index}`,
   name,
-  note: index === 0 ? 'Controlled negative. Earn the next rep.' : '',
+  note: '',
   rest: 180,
   sets: Array.from({ length: count }, (_, setIndex) => ({
     id: `${name}-${index}-${setIndex}`,
