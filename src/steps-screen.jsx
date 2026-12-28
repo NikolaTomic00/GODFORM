@@ -130,7 +130,7 @@ export default function StepsScreen({ topbar, data, save }) {
       <span className="eyebrow"><Footprints size={18} /> Steps</span>
       <h2>{total == null ? '—' : format(total)}</h2>
       <p><Flame size={17} color="var(--gold-bright)" />
-        {Number.isFinite(current) ? `${Number.isFinite(calories) ? '≈ ' + format(calories) : '—'} active kcal · ${current} kg` : 'Log your weight in Weight to estimate kcal'}
+        {Number.isFinite(current) ? `${Number.isFinite(calories) ? '≈ ' + format(calories) : '—'} active kcal · ${current} kg` : 'Log your weight in Nutrition to estimate kcal'}
       </p>
     </section>
     <div className="weight-content">

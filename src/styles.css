@@ -776,3 +776,30 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .recap-track i { height: 100%; background: linear-gradient(90deg,#ac7226,#ffdb82); border-radius: inherit; }
 .recap-lift span { display: inline-block; margin: 6px 10px 0 0; color: #93dda5; font-size: 11px; }
 .recap footer { padding: 12px 17px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+
+.nutrition > .screen { position: static; overflow: visible; padding-bottom: 0; }
+.nutrition .strength-hero h2 small { font-size: 20px; }
+.nutrition .weight-content { grid-template-columns: minmax(0,1fr); padding-bottom: 14px; }
+.food-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.food-row strong { overflow-wrap:anywhere; }
+.food-row b { flex:none; color:var(--gold-bright); }
+.nutrition .weight-stats { margin:12px 0 18px; }
+.nutrition .food-row button, .food-editor > button:not(.weight-action), .scan {
+ display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:42px;
+ color:var(--gold-bright); background:#251c0e; padding:8px 11px; border:1px solid #64481c;
+ border-radius:7px; font-size:13px; cursor:pointer;
+}
+.food-editor, .ingredient { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.ingredient, .meal { border:0; border-top:1px solid var(--line); padding:16px 0 0; margin-top:12px; }
+.meal, .food-results button { width:100%; background:none; text-align:left; color:var(--ivory); }
+.meal small, .food-editor small, .nutrition .food-row small { color:#c3b69d; display:block; margin:6px 0; font-size:13px; }
+.food-editor input:not([hidden]), .food-editor textarea, .nutrition select {
+ background:#0d0b08; color:var(--ivory); font:inherit; font-size:16px; min-height:42px; min-width:0;
+ padding:9px; border:1px solid var(--line); border-radius:6px; color-scheme:dark;
+}
+.food-editor textarea { min-height:72px; resize:vertical; }
+.food-editor input[type=number] { max-width:95px; }
+.food-editor summary { color:var(--gold); padding:8px 0; cursor:pointer; }
+.food-results { max-height:200px; overflow:auto; }
+.food-results button { border:none; padding:10px; border-bottom:1px solid var(--line); }
+.nutrition select { font-size:14px; max-width:64%; }
