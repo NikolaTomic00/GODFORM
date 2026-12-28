@@ -116,7 +116,7 @@ body { overflow-x: hidden; }
 .template-1 { background-image: url('/titan-chainbreaker.png'); background-position: 60% center; }
 .template-2 { background-image: url('/immortal-berserker.png'); background-position: 65% center; }
 .template-3 { background-image: url('/divine-executioner.png'); background-position: 65% center; }
-.template-card.expanded { background-image: linear-gradient(180deg, rgba(7,6,4,.48), rgba(7,6,4,.76)), url('/olympus-path.png'); background-position: center top; background-size: cover; }
+.template-card.expanded, .history-template-art.expanded { background-image: linear-gradient(180deg, rgba(7,6,4,.48), rgba(7,6,4,.76)), url('/olympus-path.png'); background-position: center top; background-size: cover; }
 .card-art { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,8,5,.97) 0%, rgba(10,8,5,.74) 42%, rgba(10,8,5,.08) 100%), linear-gradient(0deg, #12100d 0, transparent 62%); }
 .template-top, .template-main, .exercise-preview, .template-meta, .template-exercise-list, .template-start-expanded { position: relative; z-index: 1; }
 .template-top { display: flex; justify-content: space-between; align-items: center; }
@@ -505,6 +505,8 @@ body { overflow-x: hidden; }
 .history-card, .exercise-card { border: 1px solid rgba(226,173,67,.19); border-radius: 8px; background: linear-gradient(135deg, rgba(24,22,17,.52), rgba(10,9,7,.38)); box-shadow: 0 10px 24px rgba(0,0,0,.22), inset 0 1px rgba(255,226,157,.04); }
 .exercise-card { border: 2px solid rgba(239,190,86,.58); box-shadow: 0 13px 30px rgba(0,0,0,.28), 0 0 18px rgba(196,128,28,.07), inset 0 1px rgba(255,226,157,.09); }
 .history-card { padding: 14px; margin-bottom: 12px; position: relative; overflow: hidden; }
+.history-template-art { position: absolute; inset: 0; background-size: cover; pointer-events: none; }
+.history-template-art .card-art { background-color: rgba(8, 6, 3, .24); }
 .history-card-art { position: absolute; inset: 0; opacity: .16; background: linear-gradient(90deg, #17150f 35%, transparent), url('/olympus-hero.png') 72% 2%/cover no-repeat; }
 .history-head, .history-stats, .history-table, .show-all, .repeat-button { position: relative; z-index: 2; }
 .history-head { display: flex; justify-content: space-between; align-items: start; }
@@ -725,3 +727,52 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
   }
   .screen :is(input, textarea):focus { font-size: max(16px, 1rem); }
 }
+
+.recap {
+  padding: 0;
+  width: min(430px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  color: var(--ivory);
+  background: #110f0b;
+  border: 1px solid #805f29;
+  border-radius: 20px;
+  box-shadow: 0 22px 70px #000b;
+  overflow: hidden;
+}
+.recap[open] { display: flex; flex-direction: column; animation: fade .25s both; }
+.recap::backdrop { background: #050401db; backdrop-filter: blur(8px); }
+.recap-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 17px 18px; }
+.recap header {
+  margin: 0 -17px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: clamp(210px, 31dvh, 285px);
+  background: radial-gradient(ellipse at 50% 45%, #bc7626, #43290f 48%, #110f0b 78%);
+}
+.recap header img { position: absolute; z-index: -1; width: 100%; height: 100%; object-fit: contain; top: 0; }
+.recap header > div { padding: 52px 16px 0; text-align: center; background: linear-gradient(transparent, #110f0bf2 60%, #110f0b); }
+.recap header button { position: absolute; right: 9px; top: 9px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #100d09bd; border: 1px solid var(--line); }
+.recap small { display: block; font-size: 10px; font-weight: 800; color: #cdbb99; text-transform: uppercase; letter-spacing: .1em; }
+.recap header small { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--gold-bright); letter-spacing: .22em; }
+.recap h2 { margin: 7px 0 0; font: 800 22px Cinzel, serif; overflow-wrap: anywhere; }
+.recap p { color: #bbaf9b; font-size: 12px; line-height: 1.5; margin: 9px 0 0; }
+.recap header + p { text-align: center; margin: 8px auto 16px; max-width: 34ch; color: #e1d6bf; font-size: 14px; }
+.recap-stats { display: grid; grid-template-columns: 1fr 1.45fr .8fr .8fr; padding: 14px 0; border-block: 1px solid var(--line); text-align: center; }
+.recap-stats > div + div { border-left: 1px solid var(--line); }
+.recap-stats strong { display: block; color: var(--gold-bright); font-size: clamp(14px, 4vw, 17px); margin-bottom: 4px; }
+.recap h3, .recap-lift > div { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.recap h3 { margin: 22px 0 10px; font-size: 16px; }
+.recap h3 span { color: #cdbb99; font-size: 12px; font-weight: 500; }
+.recap-gains { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recap-gains div { padding: 10px; border-radius: 10px; background: #241d10; border: 1px solid var(--line); font-size: 12px; }
+.recap-gains b { display: block; font-size: 26px; color: var(--gold-bright); }
+.recap-gains div + div { background: #142119; border-color: #314c37; }
+.recap-gains div + div b { color: #93dda5; }
+.recap-lift { margin-top: 14px; font-size: 13px; overflow-wrap: anywhere; }
+.recap-track { height: 6px; margin-top: 6px; background: #332b1f; border-radius: 8px; }
+.recap-track i { height: 100%; background: linear-gradient(90deg,#ac7226,#ffdb82); border-radius: inherit; }
+.recap-lift span { display: inline-block; margin: 6px 10px 0 0; color: #93dda5; font-size: 11px; }
+.recap footer { padding: 12px 17px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }

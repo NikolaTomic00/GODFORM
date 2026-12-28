@@ -1,3 +1,5 @@
+import WorkoutCelebration from './workout-celebration';
+import { createSetAchievement, summarizeWorkout } from './workout-summary';
 import { exerciseNotes, storeNote } from './exercise-notes.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -51,35 +53,6 @@ function buildLibrary(program, history, customExercises) {
   return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function createSetAchievement(set, exerciseName) {
-  const match = String(set.previous || '').match(/([\d.,]+)\s*kg\s*[×x]\s*(\d+)/i);
-  const weight = parseMetric(set.kg);
-  const reps = parseMetric(set.reps);
-  if (![weight, reps].every(Number.isFinite)) return null;
-  if (!match) return {
-    isPR: false, kind: 'first', exerciseName, gain: `${weight} KG × ${reps}`, detail: 'FIRST MARK RECORDED',
-    headline: 'THE FIRST MARK\nIS CARVED.', message: 'EVERY LEGEND BEGINS WITH A SINGLE RITUAL.',
-  };
-  const previousWeight = Number(match[1].replace(',', '.'));
-  const previousReps = Number(match[2]);
-  if (![previousWeight, previousReps].every(Number.isFinite)) return null;
-  const weightGain = roundLoad(weight - previousWeight);
-  const repGain = reps - previousReps;
-  if (weightGain > 0) return {
-    isPR: true, kind: 'weight', exerciseName, gain: `+${weightGain} KG${repGain > 0 ? ` · +${repGain} REP${repGain === 1 ? '' : 'S'}` : ''}`,
-    detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
-    headline: 'THE WEIGHT\nBOWS TO YOU.', message: 'ONE STEP CLOSER TO ASCENSION.',
-  };
-  if (weight === previousWeight && repGain > 0) return {
-    isPR: true, kind: 'reps', exerciseName, gain: `+${repGain} REP${repGain === 1 ? '' : 'S'}`,
-    detail: `${previousWeight}×${previousReps} → ${weight}×${reps}`,
-    headline: 'OLYMPUS\nHAS WITNESSED YOU.', message: 'ONE STEP CLOSER TO ASCENSION.',
-  };
-  return {
-    isPR: false, kind: 'steady', exerciseName, gain: `${weight} KG × ${reps}`, detail: `PREVIOUS ${previousWeight}×${previousReps}`,
-    headline: 'THE FORGE\nHONORS PATIENCE.', message: 'LEGENDS ARE BUILT ONE RITUAL AT A TIME. HOLD THE LINE.',
-  };
-}
 
 const templateSnapshot = (template) => ({
   id: template.id,
@@ -213,6 +186,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   const [rest, setRest] = useState(initial.draft?.rest ?? null);
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState('');
+  const [recap, setRecap] = useState(null);
   const [prCelebration, setPrCelebration] = useState(null);
   const [soundMuted, setSoundMuted] = useState(initial.muted);
   const [programTemplates, setProgramTemplates] = useState(initial.templates);
@@ -432,6 +406,8 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
       setProgramTemplates((items) => items.map((template) => template.id === templateId
         ? saveTemplate(template, active.exercises) : template));
     }
+    setPrCelebration(null);
+    setRecap(summarizeWorkout(item, historyIndex));
     olympusAudio.playFinish();
     setHistory((items) => [item, ...items]);
     setActive(null); setRest(null); setTab('history'); setSheet(null);
@@ -488,7 +464,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
             <WeightScreen topbar={topbar} data={weight} save={saveWeight} />
           ) : tab === 'history' ? (
             <HistoryScreen topbar={topbar}
-              historyIndex={historyIndex} items={history} templates={availableTemplates} startWorkout={startWorkout}
+              historyIndex={historyIndex} items={history} archived={programTemplates.filter(item => item.archived)} templates={availableTemplates} startWorkout={startWorkout}
               editWorkout={(item) => setActive(workoutEditDraft(item))} />
           ) : (
             <StrengthScreen library={library} createExercise={createExercise} topbar={topbar} templates={availableTemplates} goals={strengthGoals} setGoals={setGoals}
@@ -509,6 +485,7 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
         <button onClick={retry}>Retry</button></div>}
       {status === 'conflict' && <div className="save-warning" role="alert">Another device saved changes. Reloading discards unsaved edits here.
         <button onClick={reload}>Load saved version</button></div>}
+      {recap && <WorkoutCelebration recap={recap} onClose={() => setRecap(null)} />}
       {sheet === 'finish' && <ConfirmSheet title="Complete the ritual?" body="Every recorded set will enter History, even if it was not claimed." primary="Save workout" onPrimary={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
       {sheet === 'template-changes' && <TemplateChangesSheet changes={getTemplateChanges(active)} onUpdate={() => finishWorkout(true)} onFinish={() => finishWorkout(false)} onClose={() => setSheet(null)} />}
       {sheet === 'discard' && <ConfirmSheet danger title="Leave this workout?" body="The current workout will be discarded. Your legend deserves a finished chapter." primary="Discard workout" onPrimary={() => { setActive(null); setRest(null); setSheet(null); }} onClose={() => setSheet(null)} />}
@@ -764,7 +741,7 @@ function PRCelebration({ achievement, onClose }) {
   </div>;
 }
 
-function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, historyIndex }) {
+function HistoryScreen({ items, templates, archived, startWorkout, editWorkout, topbar, historyIndex }) {
   const [calendar, setCalendar] = useState(false);
   const [selected, setSelected] = useState('');
   const [limit, setLimit] = useState(20);
@@ -791,8 +768,11 @@ function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, hi
       </div>
       {items.length === 0 && <div className="empty-state"><span>Ω</span><h3>No chronicles yet</h3><p>Complete a workout to write your first chapter.</p></div>}
       {filtered.slice(0, limit).map((item) => {
-        const template = templates.find((entry) => entry.id === item.templateId || entry.name === item.name);
-        return <HistoryCard key={item.id} item={item} onAnalyze={setAnalysis} open={open === item.id}
+        const matches = entry => item.templateId ? entry.id === item.templateId : entry.name === item.name;
+        const index = templates.findIndex(matches);
+        const template = templates[index];
+        const artIndex = template ? index : archived.findIndex(matches);
+        return <HistoryCard artIndex={artIndex} key={item.id} item={item} onAnalyze={setAnalysis} open={open === item.id}
           onToggle={() => toggleWorkout(item)} onOptions={() => setOptionsFor(item)}
           onRepeat={template ? () => startWorkout(template) : undefined} />;
       })}
@@ -812,9 +792,11 @@ function HistoryScreen({ items, templates, startWorkout, editWorkout, topbar, hi
   </div>;
 }
 
-function HistoryCard({ item, onAnalyze, open, onToggle, onOptions, onRepeat }) {
+function HistoryCard({ artIndex, item, onAnalyze, open, onToggle, onOptions, onRepeat }) {
   return <article className={`history-card ${open ? 'open' : ''}`}>
-    <div className="history-card-art" />
+    {artIndex >= 0
+      ? <div className={`history-template-art template-${artIndex % 4} ${open ? 'expanded' : ''}`} aria-hidden="true"><div className="card-art" /></div>
+      : <div className="history-card-art" />}
     <div className="history-head"><div><span>{item.day} · {item.date}{item.sourceDate && ' · ' + item.sourceDate.slice(11, 16)}</span><h3>{item.name}</h3></div><button
       aria-label={`Workout options for ${item.name}`} onClick={onOptions}><MoreHorizontal size={18} /></button></div>
     <div className="history-stats"><span><Clock3 size={15} /><b>{item.duration}</b><small>Duration</small></span><span><Dumbbell size={15} /><b>{item.volume}</b><small>Volume</small></span><span><Trophy size={15} /><b>{item.prs}</b><small>PRs</small></span></div>
