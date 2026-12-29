@@ -4,6 +4,19 @@ import { dailyValues, parsePaste, saveDish } from "../src/food.js";
 
 const dish = { name: "Giros", values: [800, 40, 85, 32] };
 
+test("recognize unnamed meals, reordered totals, tables and ChatGPT formatting", () => {
+  for (const input of [
+    "M 32 P 40 UH 85 kcal 800",
+    "40g P 85g UH 32g M 800 kcal",
+    "🔥 800 kcal 🥩 40 g proteina 🍞 85 g ugljenih hidrata 🥑 32 g masti",
+    "P40g UH85g M32g 800kcal",
+    "| Fat | Carbs | Protein | kcal |\n|---|---|---|---|\n|32 g|85 g|40 g|800|",
+    "Prilog 300 kcal P 4 UH 45 M 12\n**Ukupno:** 800 kcal, masti: 32g, UH: 85g, prot: 40g",
+  ]) assert.deepEqual(parsePaste(input), { name: "", values: dish.values }, input);
+  assert.deepEqual(parsePaste("Kalorije: 1.200 kcal, M 32,5 g, UH 85 g, P 40 g").values,
+    [1200, 40, 85, 32.5]);
+});
+
 test("paste whole-meal totals in Serbian and English", () => {
   for (const input of [
     "Giros | 800 kcal | P 40 | UH 85 | M 32",

@@ -814,8 +814,11 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
  border-radius:7px; font-size:13px; cursor:pointer;
 }
 .food-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
-.meal { border:0; border-top:1px solid var(--line); padding:16px 0 0; margin-top:12px; }
-.meal, .food-results button { width:100%; background:none; text-align:left; color:var(--ivory); }
+.nutrition .meal-heading { padding: 4px 0 0; border: 0; background: none; }
+.meal, .food-results button { width:100%; text-align:left; color:var(--ivory); }
+.food-results button { background:none; }
+.meal .food-row { margin-top: 8px; font-size: 16px; }
+.nutrition .meal .weight-stats { margin: 14px 0 0; }
 .meal small, .food-editor small, .nutrition .food-row small { color:#c3b69d; display:block; margin:6px 0; font-size:13px; }
 .food-editor input:not([hidden]), .food-editor textarea, .nutrition select {
  background:#0d0b08; color:var(--ivory); font:inherit; font-size:16px; min-height:42px; min-width:0;

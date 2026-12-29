@@ -43,7 +43,7 @@ function Editor({ meal, library, save, close, remove }) {
 
   function submit(event) {
     event.preventDefault();
-    if (name.trim() && !paste.trim()) save({ name: name.trim(), values: values.map(Number) });
+    if (!paste.trim()) save({ name: name.trim(), values: values.map(Number) });
   }
 
   return (
@@ -70,15 +70,15 @@ function Editor({ meal, library, save, close, remove }) {
           </div>
         </details>
       )}
-      <textarea aria-label="Paste meal totals" placeholder={"Paste from ChatGPT\nGiros | 800 kcal | P 40 | UH 85 | M 32"}
+      <textarea aria-label="Paste meal totals" placeholder="Paste calories and macros from ChatGPT"
         value={paste} onChange={event => {
           const text = event.target.value;
           const dish = parsePaste(text);
-          if (dish) fill({ ...dish, name: dish.name || name });
+          if (dish) fill({ ...dish, name: name || dish.name });
           else setPaste(text);
         }} />
-      {paste.trim() && <small role="alert">Use this order: name | kcal | protein | carbs | fat. Clear to enter manually.</small>}
-      <input required aria-label="Meal name" placeholder="Meal name" value={name}
+      {paste.trim() && <small role="alert">Couldn’t identify all four totals. Include kcal, protein, carbs and fat, or clear to enter manually.</small>}
+      <input aria-label="Meal name" placeholder="Meal name (optional)" value={name}
         onChange={event => setName(event.target.value)} />
       <div className="weight-fields">
         {labels.map((label, i) => (
@@ -90,7 +90,7 @@ function Editor({ meal, library, save, close, remove }) {
           </label>
         ))}
       </div>
-      <button className="weight-action" disabled={!name.trim() || !!paste.trim()}>Save meal</button>
+      <button className="weight-action" disabled={!!paste.trim()}>Save meal</button>
       {meal && <button type="button" onClick={() => {
         if (confirm("Delete this diary entry?")) remove();
       }}>Delete meal</button>}
@@ -198,8 +198,8 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
           </div>
         </section>
         {edit === null ? (
-          <section>
-            <div className="food-row">
+          <>
+            <div className="food-row meal-heading">
               <span className="eyebrow">Meals · {meals.length}</span>
               <button onClick={() => setEdit(-1)}>
                 <Plus size={16} /> Add meal
@@ -207,8 +207,9 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
             </div>
             {meals.map((meal, i) => (
               <button key={i} className="meal" onClick={() => setEdit(i)}>
+                <span className="eyebrow">Meal {i + 1}</span>
                 <div className="food-row">
-                  <strong>{meal.name}</strong>
+                  <strong>{meal.name || "Meal totals"}</strong>
                   <b>
                     {Math.round(mealValues(meal)[0])} kcal{" "}
                     <Pencil size={12} />
@@ -217,7 +218,7 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
                 <Macros values={mealValues(meal)} />
               </button>
             ))}
-          </section>
+          </>
         ) : (
           <Editor
             meal={meals[edit]}
@@ -229,7 +230,7 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
                 edit < 0
                   ? [...meals, meal]
                   : meals.map((old, i) => (i === edit ? meal : old)),
-                saveDish(library, meal),
+                meal.name ? saveDish(library, meal) : library,
               )
             }
           />
