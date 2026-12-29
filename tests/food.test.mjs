@@ -4,6 +4,16 @@ import { dailyValues, mealValues, parsePaste, saveDish, updateMealPart } from ".
 
 const dish = { name: "Giros", values: [800, 40, 85, 32] };
 
+test("recognize U as carbs in pasted Serbian meal totals", () => {
+  for (const input of [
+    "630 kcal | P: 29 g | U: 57 g | M: 32 g",
+    "630 kcal │ P: 29 g │ U: 57 g │ M: 32 g",
+    "M:32g U:57g P:29g 630kcal",
+    "630 kcal | P 29 g | U.H. 57 g | M 32 g",
+    "630 kcal | P: 29 g | 𝗨: 57 g | M: 32 g",
+  ]) assert.deepEqual(parsePaste(input).values, [630, 29, 57, 32], input);
+});
+
 test("add, edit and remove a shake within Meal 1 without changing Meal 2", () => {
   const shake = { name: "Shake", values: [150, 25, 8, 2] };
   const second = { items: [{ grams: 50, values: [200, 10, 20, 8] }] };

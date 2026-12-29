@@ -32,6 +32,8 @@ function Editor({ meal, library, save, close, remove, number, grouped }) {
   );
   const [paste, setPaste] = useState("");
   const [query, setQuery] = useState("");
+  const [saveToLibrary, setSaveToLibrary] = useState(false);
+  const existingDish = library.some(dish => mealKey(dish.name) === mealKey(name));
   const matches = library.filter(dish => mealKey(dish.name).includes(mealKey(query)));
 
   function fill(dish) {
@@ -43,7 +45,7 @@ function Editor({ meal, library, save, close, remove, number, grouped }) {
 
   function submit(event) {
     event.preventDefault();
-    if (!paste.trim()) save({ name: name.trim(), values: values.map(Number) });
+    save({ name: name.trim(), values: values.map(Number) }, saveToLibrary);
   }
 
   return (
@@ -77,8 +79,9 @@ function Editor({ meal, library, save, close, remove, number, grouped }) {
           if (dish) fill({ ...dish, name: name || dish.name });
           else setPaste(text);
         }} />
-      {paste.trim() && <small role="alert">Couldn’t identify all four totals. Include kcal, protein, carbs and fat, or clear to enter manually.</small>}
-      <input aria-label="Meal name" placeholder="Meal name (optional)" value={name}
+      {paste.trim() && <small role="status">Couldn’t read all four totals. Check or enter the values below to log this meal.</small>}
+      <input aria-label="Meal name" placeholder={saveToLibrary ? "Meal name (required)" : "Meal name (optional)"}
+        required={saveToLibrary} pattern={saveToLibrary ? String.raw`.*\S.*` : undefined} value={name}
         onChange={event => setName(event.target.value)} />
       <div className="weight-fields">
         {labels.map((label, i) => (
@@ -90,8 +93,13 @@ function Editor({ meal, library, save, close, remove, number, grouped }) {
           </label>
         ))}
       </div>
-      <button className="weight-action" disabled={!!paste.trim()}>
-        {grouped ? (meal ? "Save item" : "Add to Meal " + number) : "Save meal"}
+      <label className="save-dish">
+        <input type="checkbox" checked={saveToLibrary}
+          onChange={event => setSaveToLibrary(event.target.checked)} />
+        {existingDish ? "Update in Saved meals" : "Add to Saved meals"}
+      </label>
+      <button className="weight-action" type="submit">
+        {meal ? "Save changes" : grouped ? "Add to Meal " + number : "Log meal"}
       </button>
       {meal && <button type="button" onClick={() => {
         if (confirm("Delete this diary entry?")) remove();
@@ -242,10 +250,10 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
             library={library}
             close={() => setEdit(null)}
             remove={() => commit(updateMealPart(meals, edit, null))}
-            save={(meal) =>
+            save={(meal, saveToLibrary) =>
               commit(
                 updateMealPart(meals, edit, meal),
-                meal.name ? saveDish(library, meal) : library,
+                saveToLibrary ? saveDish(library, meal) : library,
               )
             }
           />

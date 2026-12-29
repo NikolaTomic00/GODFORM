@@ -33,7 +33,7 @@ export function saveDish(library, meal) {
 const fields = [
   /kcal|kcalories|kalorij[ae]|kal|calories?|cal|energija|energy/,
   /protein[ais]?|prot|belančevin[ae]|bjelančevin[ae]|p/,
-  /ugljeni(?:h)?\s*hidrata?|ugljeni\s*hidrati|ugljeni|hidrati?|hidrata|hidr|carbohydrates?|carbs?|uh|ch|h|c/,
+  /ugljeni(?:h)?\s*hidrat[ai]?|ugljeni|hidrat[ai]?|hidr|carbohydrates?|carbs?|u\.?\s*h\.?|u|ch|h|c/,
   /masti|masnoće|mast|fats?|m|f/,
 ];
 const decimal = value => Number(value.replace(",", "."));
@@ -117,7 +117,7 @@ function parseBlock(text) {
 }
 
 export function parsePaste(input) {
-  const text = input.replace(/[*#`~≈]/g, "").trim()
+  const text = input.normalize("NFKC").replace(/[*#`~≈]/g, "").trim()
     .replace(/(\d)[.,\u00a0](\d{3})(?=\s*(?:kcal|kalorij|cal))/gi, "$1$2");
   const totals = text.split(/\b(?:ukupno|total|totals)\b/i);
   if (totals.length > 1) {

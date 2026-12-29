@@ -826,12 +826,15 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .meal .food-row:last-child button { width: 100%; margin-top: 6px; }
 .nutrition .meal .weight-stats { margin: 14px 0 0; }
 .meal small, .food-editor small, .nutrition .food-row small { color:#c3b69d; display:block; margin:6px 0; font-size:13px; }
-.food-editor input:not([hidden]), .food-editor textarea, .nutrition select {
+.food-editor input:not([type=checkbox]), .food-editor textarea, .nutrition select {
  background:#0d0b08; color:var(--ivory); font:inherit; font-size:16px; min-height:42px; min-width:0;
  padding:9px; border:1px solid var(--line); border-radius:6px; color-scheme:dark;
 }
 .food-editor textarea { min-height:72px; resize:vertical; }
 .food-editor input { width:100%; }
+.save-dish { display:flex; align-items:center; gap:10px; min-height:44px; font-size:14px; cursor:pointer; }
+.save-dish input[type=checkbox] { width:20px; height:20px; margin:0; accent-color:var(--gold); }
+.food-editor .weight-action { margin-top:0; }
 .food-editor summary { color:var(--gold); padding:8px 0; cursor:pointer; }
 .food-results { max-height:200px; overflow:auto; }
 .food-results button { border:none; padding:10px; border-bottom:1px solid var(--line); }
