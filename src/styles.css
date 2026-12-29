@@ -808,13 +808,13 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .food-row strong { overflow-wrap:anywhere; }
 .food-row b { flex:none; color:var(--gold-bright); }
 .nutrition .weight-stats { margin:12px 0 18px; }
-.nutrition .food-row button, .food-editor > button:not(.weight-action), .scan {
+.nutrition .food-row button, .food-editor > button:not(.weight-action) {
  display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:42px;
  color:var(--gold-bright); background:#251c0e; padding:8px 11px; border:1px solid #64481c;
  border-radius:7px; font-size:13px; cursor:pointer;
 }
-.food-editor, .ingredient { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
-.ingredient, .meal { border:0; border-top:1px solid var(--line); padding:16px 0 0; margin-top:12px; }
+.food-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.meal { border:0; border-top:1px solid var(--line); padding:16px 0 0; margin-top:12px; }
 .meal, .food-results button { width:100%; background:none; text-align:left; color:var(--ivory); }
 .meal small, .food-editor small, .nutrition .food-row small { color:#c3b69d; display:block; margin:6px 0; font-size:13px; }
 .food-editor input:not([hidden]), .food-editor textarea, .nutrition select {
@@ -822,7 +822,7 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
  padding:9px; border:1px solid var(--line); border-radius:6px; color-scheme:dark;
 }
 .food-editor textarea { min-height:72px; resize:vertical; }
-.food-editor input[type=number] { max-width:95px; }
+.food-editor input { width:100%; }
 .food-editor summary { color:var(--gold); padding:8px 0; cursor:pointer; }
 .food-results { max-height:200px; overflow:auto; }
 .food-results button { border:none; padding:10px; border-bottom:1px solid var(--line); }

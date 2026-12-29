@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 
 const files = (await readdir('dist', { recursive: true }))
-  .filter(path => /\.(gz|html|css|js|png|webmanifest)$/.test(path) && path !== 'sw.js')
+  .filter(path => /\.(html|css|js|png|webmanifest)$/.test(path) && path !== 'sw.js')
   .map(path => '/' + path.replaceAll('\\', '/')).sort();
 const worker = await readFile('src/service-worker.js', 'utf8');
 const hash = createHash('sha256').update(worker);

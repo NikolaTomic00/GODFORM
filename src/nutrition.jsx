@@ -1,23 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { ChevronLeft, ChevronRight, Camera, Plus, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Pencil } from "lucide-react";
 import WeightScreen from "./weight-screen";
 import { weightStats, displayDate, calorieEstimate } from "./weight";
-import {
-  registerCatalog,
-  normalize,
-  localFoods,
-  parseMeal,
-  portion,
-  totals,
-} from "./food";
-import usda from "./usda.json";
+import { dailyValues, mealKey, mealValues, parsePaste, saveDish } from "./food";
 
-registerCatalog(usda);
-const catalog = [
-  ...localFoods,
-  ...usda.map(([name, ...values]) => [name, 100, ...values]),
-];
-const index = catalog.map((row) => normalize(row[0] + " " + (row[6] || "")));
 const goals = {
   Maintenance: 0,
   Recomp: -200,
@@ -26,258 +12,88 @@ const goals = {
   "Aggressive cut": -800,
   Bulk: 200,
 };
-const labels = ["kcal", "Protein", "Carbs", "Fat"];
+const labels = ["Calories (kcal)", "Protein (g)", "Carbs (g)", "Fat (g)"];
 const today = () => new Date().toLocaleDateString("sv-SE");
-const blank = () => ({ name: "", grams: 100, values: ["", "", "", ""] });
 
-function Macros({ items }) {
+function Macros({ values }) {
   return (
     <div className="weight-stats">
-      {totals(items)
-        .slice(1)
-        .map((v, i) => (
-          <span key={i}>
-            {labels[i + 1]}
-            <b>{+v.toFixed(1)} g</b>
-          </span>
-        ))}
+      {["Protein", "Carbs", "Fat"].map((label, i) => (
+        <span key={label}>{label}<b>{+values[i + 1].toFixed(1)} g</b></span>
+      ))}
     </div>
   );
 }
 
-function Editor({ meal, save, close, remove }) {
+function Editor({ meal, library, save, close, remove }) {
   const [name, setName] = useState(meal?.name ?? "");
-  const [items, setItems] = useState(meal?.items ?? []);
-  const [text, setText] = useState("");
-  const [portions, setPortions] = useState({});
+  const [values, setValues] = useState(() =>
+    meal ? mealValues(meal).map(v => +v.toFixed(3)) : ["", "", "", ""]
+  );
+  const [paste, setPaste] = useState("");
   const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const preview = parseMeal(text);
-  preview.items.forEach((item, i) => {
-    item.grams = portions[i] ?? item.grams;
-  });
-  const results = [];
-  const words = normalize(query).trim().split(/\s+/);
-  if (words[0])
-    for (let i = 0; i < catalog.length && results.length < 20; i++) {
-      if (words.every((word) => index[i].includes(word)))
-        results.push(catalog[i]);
-    }
-  function add(food) {
-    setItems((old) => [...old, food]);
+  const matches = library.filter(dish => mealKey(dish.name).includes(mealKey(query)));
+
+  function fill(dish) {
+    setName(dish.name);
+    setValues(dish.values);
+    setPaste("");
     setQuery("");
   }
-  async function scan(file) {
-    if (!file) return;
-    setBusy(true);
-    setMessage("Reading label…");
-    try {
-      const reader = await import("./scan");
-      const values = await reader.scan(file);
-      add({ ...blank(), values });
-      setMessage(
-        values.every((v) => v === "")
-          ? "No values found. Try a closer photo or enter manually."
-          : "Check each value against the 100 g column and enter the amount eaten.",
-      );
-    } catch {
-      setMessage("Could not read photo. Try a clear JPG or enter manually.");
-    } finally {
-      setBusy(false);
-    }
+
+  function submit(event) {
+    event.preventDefault();
+    if (name.trim() && !paste.trim()) save({ name: name.trim(), values: values.map(Number) });
   }
-  function update(i, patch) {
-    setItems((old) =>
-      old.map((item, j) => (i === j ? { ...item, ...patch } : item)),
-    );
-  }
+
   return (
-    <form
-      className="food-editor"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (items.length && !busy && !text.trim())
-          save({ name: name.trim() || items[0].name, items });
-      }}
-    >
+    <form className="food-editor" onSubmit={submit}>
       <div className="food-row">
         <strong>{meal ? "Edit meal" : "New meal"}</strong>
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
+        <button type="button" onClick={close}>Cancel</button>
       </div>
-      <input
-        aria-label="Meal name"
-        placeholder="Meal name (optional)"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <textarea
-        aria-label="Describe meal"
-        placeholder="4 jaja ulje pečenica 50 gr"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setPortions({});
-        }}
-      />
-      {text.trim() && (
-        <>
-          {preview.items.map((item, i) => (
-            <label className="food-row" key={i}>
-              {item.name}
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                required
-                aria-label={item.name + " grams"}
-                value={item.grams}
-                onChange={(e) =>
-                  setPortions({ ...portions, [i]: e.target.value })
-                }
-              />
-              g · {Math.round(totals([item])[0])} kcal
-            </label>
-          ))}
-          {preview.unknown.length > 0 && (
-            <small>Unmatched · {preview.unknown.join(" ")}</small>
-          )}
-          {preview.items.length > 0 && (
-            <>
-              <Macros items={preview.items} />
-              <button
-                type="button"
-                disabled={preview.items.some((item) => !(item.grams > 0))}
-                onClick={() => {
-                  if (!name) setName(text.trim());
-                  setItems([...items, ...preview.items]);
-                  setText("");
-                }}
-              >
-                + Add estimate · {Math.round(totals(preview.items)[0])} kcal
+      {library.length > 0 && (
+        <details>
+          <summary>Saved meals · {library.length}</summary>
+          <input type="search" placeholder="Search saved meals" value={query}
+            onChange={event => setQuery(event.target.value)} />
+          <div className="food-results">
+            {matches.map(dish => (
+              <button type="button" key={mealKey(dish.name)} onClick={event => {
+                event.currentTarget.closest("details").open = false;
+                fill(dish);
+              }}>
+                {dish.name} · {dish.values[0]} kcal
               </button>
-            </>
-          )}
-        </>
-      )}
-      <input
-        aria-label="Search foods"
-        placeholder="Search foods · SR / USDA English"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {query.trim() && (
-        <div className="food-results">
-          {results.length
-            ? results.map((food, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  onClick={() => add(portion(food))}
-                >
-                  {food[0]} · {Math.round(food[2])} kcal / 100 g
-                </button>
-              ))
-            : "No match · add manually"}
-        </div>
-      )}
-      <div className="food-row">
-        <label className="scan">
-          <Camera size={16} /> Scan label
-          <input
-            hidden
-            type="file"
-            accept="image/*"
-            disabled={busy}
-            onChange={(e) => {
-              scan(e.target.files[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-        <button type="button" onClick={() => add(blank())}>
-          + Custom food
-        </button>
-      </div>
-      <small role="status">
-        {message || "Photograph the nutrition table per 100 g."}
-      </small>
-      {items.map((item, i) => (
-        <div className="ingredient" key={i}>
-          <div className="food-row">
-            <input
-              required
-              pattern={String.raw`.*\S.*`}
-              aria-label="Food name"
-              placeholder="Food name"
-              value={item.name}
-              onChange={(e) => update(i, { name: e.target.value })}
-            />
-            <button
-              type="button"
-              onClick={() => setItems(items.filter((_, j) => j !== i))}
-            >
-              Remove
-            </button>
+            ))}
+            {!matches.length && <small>No saved meals found</small>}
           </div>
-          <label className="food-row">
-            Grams eaten
-            <input
-              required
-              type="number"
-              step="any"
-              min="0.01"
-              value={item.grams}
-              onChange={(e) => update(i, { grams: e.target.value })}
-            />
-            <strong>{Math.round(totals([item])[0])} kcal</strong>
-          </label>
-          <details open={item.values.includes("")}>
-            <summary>Nutrition per 100 g</summary>
-            <div className="weight-fields">
-              {labels.map((label, j) => (
-                <label key={label}>
-                  {label}
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    max={j ? 100 : 1000}
-                    step="any"
-                    value={item.values[j]}
-                    onChange={(e) =>
-                      update(i, {
-                        values: item.values.map((v, k) =>
-                          k === j ? e.target.value : v,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </details>
-        </div>
-      ))}
-      <Macros items={items} />
-      <button
-        className="weight-action"
-        disabled={busy || !items.length || !!text.trim()}
-      >
-        Save meal · {Math.round(totals(items)[0])} kcal
-      </button>
-      {meal && (
-        <button
-          type="button"
-          onClick={() => {
-            if (confirm("Delete this meal?")) remove();
-          }}
-        >
-          Delete meal
-        </button>
+        </details>
       )}
+      <textarea aria-label="Paste meal totals" placeholder={"Paste from ChatGPT\nGiros | 800 kcal | P 40 | UH 85 | M 32"}
+        value={paste} onChange={event => {
+          const text = event.target.value;
+          const dish = parsePaste(text);
+          if (dish) fill({ ...dish, name: dish.name || name });
+          else setPaste(text);
+        }} />
+      {paste.trim() && <small role="alert">Use this order: name | kcal | protein | carbs | fat. Clear to enter manually.</small>}
+      <input required aria-label="Meal name" placeholder="Meal name" value={name}
+        onChange={event => setName(event.target.value)} />
+      <div className="weight-fields">
+        {labels.map((label, i) => (
+          <label key={label}>{label}
+            <input required type="number" min="0" step="any" inputMode="decimal"
+              value={values[i]} onChange={event => setValues(values.map((v, j) =>
+                i === j ? event.target.value : v
+              ))} />
+          </label>
+        ))}
+      </div>
+      <button className="weight-action" disabled={!name.trim() || !!paste.trim()}>Save meal</button>
+      {meal && <button type="button" onClick={() => {
+        if (confirm("Delete this diary entry?")) remove();
+      }}>Delete meal</button>}
     </form>
   );
 }
@@ -292,8 +108,9 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
     return () => clearInterval(timer);
   }, []);
   const meals = data.meals?.[day] ?? [];
-  const items = meals.flatMap((meal) => meal.items);
-  const kcal = Math.round(totals(items)[0]);
+  const values = dailyValues(meals);
+  const kcal = Math.round(values[0]);
+  const library = data.savedMeals ?? [];
   const { current } = weightStats(data);
   const maintenance = calorieEstimate(current)?.maintenance;
   const goal = data.nutritionGoal ?? "Maintenance";
@@ -303,8 +120,8 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
     date.setDate(date.getDate() + offset);
     setDay(date.toLocaleDateString("sv-SE"));
   }
-  function commit(next) {
-    save({ meals: { ...data.meals, [day]: next } });
+  function commit(next, savedMeals = library) {
+    save({ savedMeals, meals: { ...data.meals, [day]: next } });
     setEdit(null);
   }
   return (
@@ -352,7 +169,7 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
       </section>
       <div className="weight-content">
         <section>
-          <Macros items={items} />
+          <Macros values={values} />
           {target > 0 && (
             <div className="weight-track">
               <div
@@ -393,22 +210,18 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
                 <div className="food-row">
                   <strong>{meal.name}</strong>
                   <b>
-                    {Math.round(totals(meal.items)[0])} kcal{" "}
+                    {Math.round(mealValues(meal)[0])} kcal{" "}
                     <Pencil size={12} />
                   </b>
                 </div>
-                <small>
-                  {meal.items
-                    .map((item) => item.name + " " + item.grams + " g")
-                    .join(" · ")}
-                </small>
-                <Macros items={meal.items} />
+                <Macros values={mealValues(meal)} />
               </button>
             ))}
           </section>
         ) : (
           <Editor
             meal={meals[edit]}
+            library={library}
             close={() => setEdit(null)}
             remove={() => commit(meals.filter((_, i) => i !== edit))}
             save={(meal) =>
@@ -416,6 +229,7 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
                 edit < 0
                   ? [...meals, meal]
                   : meals.map((old, i) => (i === edit ? meal : old)),
+                saveDish(library, meal),
               )
             }
           />

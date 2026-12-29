@@ -3,8 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node prepare-ocr.mjs",
-    "prebuild": "node prepare-ocr.mjs",
     "test": "node --test",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node build-worker.mjs",
@@ -12,14 +10,12 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
-    "@tesseract.js-data/eng": "^1.0.0",
     "@vitejs/plugin-react": "latest",
     "idb-keyval": "^6.3.0",
     "lucide-react": "latest",
     "papaparse": "^5.7.2",
     "react": "latest",
     "react-dom": "latest",
-    "tesseract.js": "^7.0.0",
     "vite": "latest"
   },
   "devDependencies": {
