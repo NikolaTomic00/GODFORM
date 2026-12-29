@@ -254,6 +254,30 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
   };
 
   const availableTemplates = programTemplates.filter(item => !item.archived);
+  const selectedIndex = availableTemplates.findIndex(item => item.id === templateAction?.template.id);
+
+  function moveTemplate(direction) {
+    const neighbor = availableTemplates[selectedIndex + direction];
+    if (!neighbor || selectedIndex < 0) return;
+    const selected = availableTemplates[selectedIndex];
+    setProgramTemplates(items => items.map(item => {
+      if (item.id === selected.id) return neighbor;
+      if (item.id === neighbor.id) return selected;
+      return item;
+    }));
+    setTemplateAction(null);
+  }
+
+  function duplicateTemplate() {
+    const original = availableTemplates[selectedIndex];
+    const copy = deepClone(original);
+    copy.id = makeId();
+    copy.name = original.name + ' (Copy)';
+    setProgramTemplates(items => items.flatMap(item => item.id === original.id ? [item, copy] : [item]));
+    setTemplateAction(null);
+    flash('Template duplicated');
+  }
+
   function setArchived(id, archived) {
     setProgramTemplates(items => items.map(item => item.id === id ? { ...item, archived } : item));
     setTemplateAction(null);
@@ -496,6 +520,9 @@ function App({ initial, email, nickname, saveNickname, logout, reload }) {
       {templateAction?.type === 'menu' && <OptionsSheet title={templateAction.template.name} onClose={() => setTemplateAction(null)} options={[
         { label: 'Edit Template', onClick: () => { editTemplate(templateAction.template); setTemplateAction(null); } },
         { label: 'Rename', onClick: () => setTemplateAction({ ...templateAction, type: 'rename' }) },
+        { label: 'Move Template Up', disabled: selectedIndex <= 0, onClick: () => moveTemplate(-1) },
+        { label: 'Move Template Down', disabled: selectedIndex >= availableTemplates.length - 1, onClick: () => moveTemplate(1) },
+        { label: 'Duplicate Template', onClick: duplicateTemplate },
         { label: 'Archive', onClick: () => setArchived(templateAction.template.id, true) },
         { label: 'Delete', danger: true, onClick: () => setTemplateAction({ ...templateAction, type: 'delete' }) },
       ]} />}
