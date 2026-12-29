@@ -818,6 +818,12 @@ button.weight-line { width: 100%; padding: 13px 0 0; margin-top: 13px; backgroun
 .meal, .food-results button { width:100%; text-align:left; color:var(--ivory); }
 .food-results button { background:none; }
 .meal .food-row { margin-top: 8px; font-size: 16px; }
+.meal .food-row:first-child { margin-top: 0; }
+.meal-part { width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; text-align: left; }
+.meal-part strong { flex: 1; }
+.meal-part span { font-size: 13px; color: #c3b69d; }
+.meal-part svg { color: var(--gold); }
+.meal .food-row:last-child button { width: 100%; margin-top: 6px; }
 .nutrition .meal .weight-stats { margin: 14px 0 0; }
 .meal small, .food-editor small, .nutrition .food-row small { color:#c3b69d; display:block; margin:6px 0; font-size:13px; }
 .food-editor input:not([hidden]), .food-editor textarea, .nutrition select {

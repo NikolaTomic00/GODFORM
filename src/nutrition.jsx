@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus, Pencil } from "lucide-react";
 import WeightScreen from "./weight-screen";
 import { weightStats, displayDate, calorieEstimate } from "./weight";
-import { dailyValues, mealKey, mealValues, parsePaste, saveDish } from "./food";
+import { dailyValues, mealKey, mealValues, parsePaste, saveDish, updateMealPart } from "./food";
 
 const goals = {
   Maintenance: 0,
@@ -25,7 +25,7 @@ function Macros({ values }) {
   );
 }
 
-function Editor({ meal, library, save, close, remove }) {
+function Editor({ meal, library, save, close, remove, number, grouped }) {
   const [name, setName] = useState(meal?.name ?? "");
   const [values, setValues] = useState(() =>
     meal ? mealValues(meal).map(v => +v.toFixed(3)) : ["", "", "", ""]
@@ -49,7 +49,7 @@ function Editor({ meal, library, save, close, remove }) {
   return (
     <form className="food-editor" onSubmit={submit}>
       <div className="food-row">
-        <strong>{meal ? "Edit meal" : "New meal"}</strong>
+        <strong>{grouped ? (meal ? "Edit item in" : "Add to") + " Meal " + number : meal ? "Edit meal" : "New meal"}</strong>
         <button type="button" onClick={close}>Cancel</button>
       </div>
       {library.length > 0 && (
@@ -90,10 +90,12 @@ function Editor({ meal, library, save, close, remove }) {
           </label>
         ))}
       </div>
-      <button className="weight-action" disabled={!!paste.trim()}>Save meal</button>
+      <button className="weight-action" disabled={!!paste.trim()}>
+        {grouped ? (meal ? "Save item" : "Add to Meal " + number) : "Save meal"}
+      </button>
       {meal && <button type="button" onClick={() => {
         if (confirm("Delete this diary entry?")) remove();
-      }}>Delete meal</button>}
+      }}>{grouped ? "Remove item" : "Delete meal"}</button>}
     </form>
   );
 }
@@ -108,6 +110,7 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
     return () => clearInterval(timer);
   }, []);
   const meals = data.meals?.[day] ?? [];
+  const selected = meals[edit?.index];
   const values = dailyValues(meals);
   const kcal = Math.round(values[0]);
   const library = data.savedMeals ?? [];
@@ -201,35 +204,47 @@ export default function Nutrition({ topbar, data, save, Sheet }) {
           <>
             <div className="food-row meal-heading">
               <span className="eyebrow">Meals · {meals.length}</span>
-              <button onClick={() => setEdit(-1)}>
+              <button onClick={() => setEdit({ index: meals.length, part: 0 })}>
                 <Plus size={16} /> Add meal
               </button>
             </div>
-            {meals.map((meal, i) => (
-              <button key={i} className="meal" onClick={() => setEdit(i)}>
-                <span className="eyebrow">Meal {i + 1}</span>
-                <div className="food-row">
-                  <strong>{meal.name || "Meal totals"}</strong>
-                  <b>
-                    {Math.round(mealValues(meal)[0])} kcal{" "}
-                    <Pencil size={12} />
-                  </b>
-                </div>
-                <Macros values={mealValues(meal)} />
-              </button>
-            ))}
+            {meals.map((meal, index) => {
+              const parts = meal.parts ?? [meal];
+              const totals = mealValues(meal);
+              return (
+                <section key={index} className="meal">
+                  <div className="food-row">
+                    <span className="eyebrow">Meal {index + 1}</span>
+                    <b>{Math.round(totals[0])} kcal</b>
+                  </div>
+                  {parts.map((dish, part) => (
+                    <button key={part} className="food-row meal-part" onClick={() => setEdit({ index, part })}>
+                      <strong>{dish.name || "Item " + (part + 1)}</strong>
+                      {parts.length > 1 && <span>{Math.round(mealValues(dish)[0])} kcal</span>}
+                      <Pencil size={14} />
+                    </button>
+                  ))}
+                  <Macros values={totals} />
+                  <div className="food-row">
+                    <button onClick={() => setEdit({ index, part: parts.length })}>
+                      <Plus size={16} /> Add to meal
+                    </button>
+                  </div>
+                </section>
+              );
+            })}
           </>
         ) : (
           <Editor
-            meal={meals[edit]}
+            meal={selected?.parts ? selected.parts[edit.part] : edit.part === 0 ? selected : undefined}
+            number={edit.index + 1}
+            grouped={Boolean(selected?.parts || edit.part > 0)}
             library={library}
             close={() => setEdit(null)}
-            remove={() => commit(meals.filter((_, i) => i !== edit))}
+            remove={() => commit(updateMealPart(meals, edit, null))}
             save={(meal) =>
               commit(
-                edit < 0
-                  ? [...meals, meal]
-                  : meals.map((old, i) => (i === edit ? meal : old)),
+                updateMealPart(meals, edit, meal),
                 meal.name ? saveDish(library, meal) : library,
               )
             }

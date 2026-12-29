@@ -1,8 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dailyValues, parsePaste, saveDish } from "../src/food.js";
+import { dailyValues, mealValues, parsePaste, saveDish, updateMealPart } from "../src/food.js";
 
 const dish = { name: "Giros", values: [800, 40, 85, 32] };
+
+test("add, edit and remove a shake within Meal 1 without changing Meal 2", () => {
+  const shake = { name: "Shake", values: [150, 25, 8, 2] };
+  const second = { items: [{ grams: 50, values: [200, 10, 20, 8] }] };
+  const target = { index: 0, part: 1 };
+  const meals = updateMealPart([dish, second], target, shake);
+  assert.equal(meals.length, 2);
+  assert.deepEqual(mealValues(meals[0]), [950, 65, 93, 34]);
+  assert.deepEqual(dailyValues(meals), [1050, 70, 103, 38]);
+  const edited = updateMealPart(meals, target, { ...shake, values: [120, 22, 6, 1] });
+  assert.deepEqual(mealValues(edited[0]), [920, 62, 91, 33]);
+  assert.deepEqual(updateMealPart(edited, target, null), [dish, second]);
+  assert.deepEqual(updateMealPart(meals, { index: 0, part: 0 }, null), [shake, second]);
+});
 
 test("recognize unnamed meals, reordered totals, tables and ChatGPT formatting", () => {
   for (const input of [

@@ -1,9 +1,21 @@
 export function mealValues(meal) {
+  if (meal.parts) return dailyValues(meal.parts);
   if (meal.values) return meal.values;
   // Older diary entries stored grams and nutrients per 100 g for each ingredient.
   return [0, 1, 2, 3].map(i =>
     meal.items.reduce((sum, item) => sum + item.grams * item.values[i] / 100, 0)
   );
+}
+
+export function updateMealPart(meals, { index, part }, dish) {
+  if (index === meals.length) return [...meals, dish];
+  const meal = meals[index];
+  const parts = [...(meal.parts ?? [meal])];
+  if (dish) parts[part] = dish;
+  else parts.splice(part, 1);
+  if (!parts.length) return meals.filter((_, i) => i !== index);
+  const updated = parts.length === 1 ? parts[0] : { parts };
+  return meals.map((item, i) => i === index ? updated : item);
 }
 
 export function dailyValues(meals) {
